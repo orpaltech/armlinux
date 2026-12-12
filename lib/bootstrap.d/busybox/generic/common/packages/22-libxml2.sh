@@ -1,5 +1,5 @@
 LIBXML2_REPO_URL="https://gitlab.gnome.org/GNOME/libxml2.git"
-LIBXML2_VERSION=2.15.1
+LIBXML2_VERSION=2.15.4
 LIBXML2_BRANCH=master
 LIBXML2_TAG="v${LIBXML2_VERSION}"
 LIBXML2_SRC_DIR=${EXTRADIR}/libxml2
@@ -8,13 +8,11 @@ LIBXML2_REBUILD=yes
 LIBXML2_LIBC=gnu
 
 
-libxml2_install()
-{
+libxml2_install() {
     local PKG_NAME=${1:-"libxml2"}
 
     # build libxml2
-    local PKG_FORCE_CLEAN="${LIBXML2_REBUILD}"
-
+    PKG_FORCE_CLEAN="${LIBXML2_REBUILD}" \
     update_src_pkg "GNOME/${PKG_NAME}" \
                     $LIBXML2_VERSION \
                     $LIBXML2_SRC_DIR \
@@ -22,7 +20,7 @@ libxml2_install()
                     $LIBXML2_BRANCH \
                     $LIBXML2_TAG
 
-    if [ "${LIBXML2_REBUILD}" = yes ] ; then
+    if is_true "${LIBXML2_REBUILD}" ; then
         rm -rf ${LIBXML2_BUILD_DIR}
     fi
 

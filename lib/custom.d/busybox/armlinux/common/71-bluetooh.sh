@@ -13,7 +13,7 @@ ICAL_BUILD_DIR=${ICAL_SRC_DIR}/${BB_BUILD_OUT}
 
 BLUEZ_REPO_URL="https://github.com/bluez/bluez.git"
 BLUEZ_BRANCH=master
-BLUEZ_VERSION=5.83
+BLUEZ_VERSION=5.86
 BLUEZ_TAG="${BLUEZ_VERSION}"
 BLUEZ_SRC_DIR=${EXTRADIR}/bluez
 BLUEZ_BUILD_DIR=${BLUEZ_SRC_DIR}/${BB_BUILD_OUT}
@@ -37,7 +37,7 @@ LIBBSD_BUILD_DIR=${LIBBSD_SRC_DIR}/${BB_BUILD_OUT}
 LIBSBC_REPO_URL="https://kernel.googlesource.com/pub/scm/bluetooth/sbc"
 #https://git.kernel.org/pub/scm/bluetooth/sbc.git"
 LIBSBC_BRANCH=master
-LIBSBC_VERSION=2.1
+LIBSBC_VERSION=2.2
 LIBSBC_TAG="${LIBSBC_VERSION}"
 LIBSBC_SRC_DIR=${EXTRADIR}/libsbc
 LIBSBC_BUILD_DIR=${LIBSBC_SRC_DIR}/${BB_BUILD_OUT}
@@ -389,7 +389,7 @@ bluez_alsa_install()
     install_exec ${FILES_DIR}/init/optional/S72bluealsa  ${ETC_DIR}/init.d/
 
     cat << EOF > ${ETC_DIR}/default/bluealsa
-BLUEALSA_ARGS="-S -p a2dp-source -p hsp-ag -p hfp-ag --initial-volume=50"
+BLUEALSA_ARGS="-S -p a2dp-source --initial-volume=50"
 EOF
     chmod 644 ${ETC_DIR}/default/bluealsa
 

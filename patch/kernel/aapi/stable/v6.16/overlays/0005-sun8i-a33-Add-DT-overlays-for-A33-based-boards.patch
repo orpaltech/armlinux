@@ -1,31 +1,31 @@
-From 0be81765cfd6bca0965e0894f813d70353664c59 Mon Sep 17 00:00:00 2001
+From 02d4e66425082cf020475cca381f7ed2ae94e037 Mon Sep 17 00:00:00 2001
 From: Sergey Suloev <sergey.suloev@gmail.com>
-Date: Tue, 4 Nov 2025 19:15:46 +0300
+Date: Tue, 27 Oct 2026 13:28:05 +0300
 Subject: [PATCH] sun8i-a33: Add DT-overlays for A33-based boards
 
 ---
  arch/arm/boot/dts/allwinner/Makefile          |  2 +
  arch/arm/boot/dts/allwinner/overlays/Makefile | 21 ++++++
  .../overlays/README.sun8i-a33-overlays        |  1 +
- .../overlays/sun8i-a33-aapi-charger.dtsi      | 16 +++++
+ .../overlays/sun8i-a33-aapi-charger.dtsi      | 16 ++++
  .../overlays/sun8i-a33-aapi-charger.dtso      | 14 ++++
  .../overlays/sun8i-a33-aapi-clk.dtsi          | 59 +++++++++++++++
  .../overlays/sun8i-a33-aapi-clk.dtso          | 10 +++
  .../overlays/sun8i-a33-aapi-fgauge.dtsi       | 22 ++++++
  .../overlays/sun8i-a33-aapi-fgauge.dtso       | 14 ++++
- .../overlays/sun8i-a33-aapi-lcd.dtsi          | 71 +++++++++++++++++++
+ .../overlays/sun8i-a33-aapi-lcd.dtsi          | 71 ++++++++++++++++++
  .../overlays/sun8i-a33-aapi-lcd.dtso          | 14 ++++
  .../overlays/sun8i-a33-aapi-power.dtsi        | 34 +++++++++
  .../overlays/sun8i-a33-aapi-power.dtso        | 11 +++
  .../overlays/sun8i-a33-aapi-rtc.dtsi          | 15 ++++
  .../overlays/sun8i-a33-aapi-rtc.dtso          | 10 +++
- .../overlays/sun8i-a33-aapi-sound.dtsi        | 33 +++++++++
- .../overlays/sun8i-a33-aapi-sound.dtso        | 12 ++++
+ .../overlays/sun8i-a33-aapi-sound.dtsi        | 67 +++++++++++++++++
+ .../overlays/sun8i-a33-aapi-sound.dtso        | 12 +++
  .../overlays/sun8i-a33-aapi-vna.dtsi          | 23 ++++++
  .../overlays/sun8i-a33-aapi-vna.dtso          | 14 ++++
  .../allwinner/overlays/sun8i-a33-aapi.dtso    | 21 ++++++
- .../overlays/sun8i-a33-fixup.scr-cmd          | 21 ++++++
- 21 files changed, 438 insertions(+)
+ .../overlays/sun8i-a33-fixup.scr-cmd          | 75 +++++++++++++++++++
+ 21 files changed, 526 insertions(+)
  create mode 100644 arch/arm/boot/dts/allwinner/overlays/Makefile
  create mode 100644 arch/arm/boot/dts/allwinner/overlays/README.sun8i-a33-overlays
  create mode 100644 arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-charger.dtsi
@@ -93,7 +93,7 @@ index 0000000..831cb45
 +# overlays for sun8i-a33 (Allwinner A33/R16)
 diff --git a/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-charger.dtsi b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-charger.dtsi
 new file mode 100644
-index 0000000..bee5c19
+index 0000000..82a7914
 --- /dev/null
 +++ b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-charger.dtsi
 @@ -0,0 +1,16 @@
@@ -108,7 +108,7 @@ index 0000000..bee5c19
 +		stat2-gpios = <&r_pio 0 11 0>;	/*PL11*/
 +
 +		enable-gpios = <&pio 3 18 GPIO_ACTIVE_LOW>;		/*PD18*/
-+		fast-charge-gpios = <&pio 3 25 GPIO_ACTIVE_LOW>;	/*PD25*/
++		fast-charge-gpios = <&pio 3 25 GPIO_ACTIVE_HIGH>;	/*PD25*/
 +
 +		monitored-battery = <&aapi_battery>;
 +	};
@@ -135,15 +135,15 @@ index 0000000..cc02a28
 +};
 diff --git a/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-clk.dtsi b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-clk.dtsi
 new file mode 100644
-index 0000000..104a537
+index 0000000..175d2f2
 --- /dev/null
 +++ b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-clk.dtsi
 @@ -0,0 +1,59 @@
 +// Common include for AAPI clock generator
 +
 +&{/clocks} {
-+	/* 24.576MHz reference crystal */
-+	aapi_clk_xtal: aapi-clk-xtal@0 {
++	/* 25MHz reference crystal */
++	aapi_clk_xtal: clk-xtal {
 +		compatible = "fixed-clock";
 +		#clock-cells = <0>;
 +		clock-frequency = <24576000>;
@@ -156,7 +156,7 @@ index 0000000..104a537
 +	#size-cells = <0>;
 +	status = "okay";
 +
-+	aapi_clk: si5351@60 {
++	aapi_clk: clk-si5351@0 {
 +		compatible = "silabs,si5351a-msop";
 +		reg = <0x60>;
 +		#address-cells = <1>;
@@ -178,7 +178,7 @@ index 0000000..104a537
 +			silabs,clock-source = <0>;
 +			silabs,pll-master;
 +			silabs,drive-strength = <8>;
-+			silabs,disable-state = <0>;
++			silabs,disable-state = <0>;	/*Low when disabled*/
 +		};
 +
 +		clkout@1 {
@@ -187,14 +187,14 @@ index 0000000..104a537
 +			silabs,clock-source = <0>;
 +			silabs,pll-master;
 +			silabs,drive-strength = <8>;
-+			silabs,disable-state = <0>;
++			silabs,disable-state = <0>;	/*Low when disabled*/
 +		};
 +
 +		clkout@2 {
 +			reg = <2>;
 +			silabs,clock-source = <2>;
 +			silabs,drive-strength = <8>;
-+			silabs,disable-state = <2>;
++			silabs,disable-state = <2>;	/*High-Z when disabled*/
 +		};
 +	};
 +};
@@ -455,35 +455,55 @@ index 0000000..19df844
 +};
 diff --git a/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-sound.dtsi b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-sound.dtsi
 new file mode 100644
-index 0000000..e08b3f8
+index 0000000..5c0b33d
 --- /dev/null
 +++ b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-sound.dtsi
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,67 @@
 +// Common include for AAPI sound subsystem
 +
-+
 +&{/} {
-+	aapi_sound: aapi-sound {
++	aapi_sound_card: sound-card {
 +		compatible = "orpaltech,aapi-sound-pcm180x";
 +		#sound-dai-cells = <0>;
 +
 +		orpal,i2s-controller = <&i2s1>;
 +		orpal,audio-codec = <&aapi_codec>;
-+		orpal,sysclk-freq = <24576000>;
 +	};
 +
-+	aapi_codec: pcm1803 {
++	aapi_codec: codec-pcm1803 {
 +		compatible = "ti,pcm1803";
 +		#sound-dai-cells = <0>;
 +		#clock-cells = <1>;
 +
 +		pdwn-gpios = <&pio 3 22 GPIO_ACTIVE_LOW>;	/*PD22*/
 +
-+		clocks = <&aapi_clk 2>;
++		/* Change this to 256 or 384 if the schematic changes */
++		sysclk-ratio = <512>;
++
++		/* If the codec wants the dynamic multiplier clock (2x or 4x): */
++		clocks = <&aapi_codec_clk 1>;	/*maps to CLK pin*/
 +		clock-names = "sysclk";
 +
-+		sysclk-freq = <24576000>;
-+		sysclk-ratio = <256>;
++		/* If the codec wants the raw, unmultiplied reference clock: */
++		// clocks = <&aapi_codec_clk 0>; /*maps to REF pin*/
++		// clock-names = "sysclk";
++	};
++
++	aapi_codec_xtal: codec-xtal {
++		compatible = "fixed-clock";
++		#clock-cells = <0>;
++		clock-frequency = <12288000>;
++	};
++
++	aapi_codec_clk: codec-clk-ics512m {
++		compatible = "orpaltech,aapi-clk-ics512m";
++		#clock-cells = <1>;
++		clocks = <&aapi_codec_xtal>;
++		clock-names = "xtal";
++
++		/* Mapping TCA9536 pins: P0->S0, P1->S1 */
++		control-gpios = <&tca9536 0 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>, /* P0 (S0) */
++				<&tca9536 1 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>; /* P1 (S1) */
 +	};
 +};
 +
@@ -491,6 +511,20 @@ index 0000000..e08b3f8
 +	pinctrl-0 = <&i2s1_bclk_pin &i2s1_lrck_pin &i2s1_di_pin>;
 +	pinctrl-names = "default";
 +	status = "okay";
++};
++
++&i2c1 {
++	#address-cells = <1>;
++        #size-cells = <0>;
++
++	tca9536: gpio@41 {
++		compatible = "ti,tca9536";
++		reg = <0x41>;
++		gpio-controller;
++		#gpio-cells = <2>;
++
++		ti,disable-pullups; 
++	};
 +};
 diff --git a/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-sound.dtso b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-sound.dtso
 new file mode 100644
@@ -512,7 +546,7 @@ index 0000000..c6f7b1c
 +};
 diff --git a/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-vna.dtsi b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-vna.dtsi
 new file mode 100644
-index 0000000..5face9a
+index 0000000..03bc8f9
 --- /dev/null
 +++ b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-aapi-vna.dtsi
 @@ -0,0 +1,23 @@
@@ -532,7 +566,7 @@ index 0000000..5face9a
 +
 +		radio-supply = <&reg_vcc_vna>;
 +
-+		intermediate-freq = <12288>;
++		intermediate-freq = <10031>;
 +		measure-freq = <14000000>;
 +
 +		shutdown-ctrl-gpios = <&pio 3 20 GPIO_ACTIVE_LOW>;	/*PD20*/
@@ -588,31 +622,85 @@ index 0000000..c7e399b
 +};
 diff --git a/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-fixup.scr-cmd b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-fixup.scr-cmd
 new file mode 100644
-index 0000000..93f2d3d
+index 0000000..61b9507
 --- /dev/null
 +++ b/arch/arm/boot/dts/allwinner/overlays/sun8i-a33-fixup.scr-cmd
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,75 @@
 +# overlays fixup script
 +# implements overlay arguments functionality using u-boot
 +# scripting, environment variables and "fdt" command
 +
++setenv lcd_path "/soc/dsi@1ca0000/panel@0"
++setenv tp_path  "/soc/i2c@1c2ac00/tp-gt911@5d"
++
 +if test -n "${aapi_lcd_rotation}"; then
-+	fdt set /soc/dsi@1ca0000/panel@0 rotation "<${aapi_lcd_rotation}>";
++	fdt set ${lcd_path} rotation "<${aapi_lcd_rotation}>";
++
++	# Clear flags and sizing bounds to avoid stale data
++	if fdt get value dummy ${tp_path} touchscreen-swapped-x-y; then fdt rm ${tp_path} touchscreen-swapped-x-y; fi
++	if fdt get value dummy ${tp_path} touchscreen-inverted-x; then fdt rm ${tp_path} touchscreen-inverted-x; fi
++	if fdt get value dummy ${tp_path} touchscreen-inverted-y; then fdt rm ${tp_path} touchscreen-inverted-y; fi
++        
++        # 0 Degrees Case (Native Portrait)
++        if test "${aapi_lcd_rotation}" = "0"; then
++                fdt set ${tp_path} touchscreen-size-x "<720>";
++                fdt set ${tp_path} touchscreen-size-y "<1280>";
++        fi
++        
++        # 90 Degrees Case (Landscape)
++        if test "${aapi_lcd_rotation}" = "90"; then
++                fdt set ${tp_path} touchscreen-swapped-x-y;
++                fdt set ${tp_path} touchscreen-inverted-y;
++        fi
++        
++        # 180 Degrees Case (Inverted Portrait)
++        if test "${aapi_lcd_rotation}" = "180"; then
++                fdt set ${tp_path} touchscreen-inverted-x;
++                fdt set ${tp_path} touchscreen-inverted-y;
++        fi
++        
++        # 270 Degrees Case (Landscape)
++        if test "${aapi_lcd_rotation}" = "270"; then
++                fdt set ${tp_path} touchscreen-swapped-x-y;
++                fdt set ${tp_path} touchscreen-inverted-x;
++        fi
++fi
++
++# Invert X Axis if explicitly requested
++if test "${aapi_tp_invert_x}" = "yes"; then
++	fdt set ${tp_path} touchscreen-inverted-x;
++fi
++
++# Invert Y Axis if explicitly requested
++if test "${aapi_tp_invert_y}" = "yes"; then
++	fdt set ${tp_path} touchscreen-inverted-y;
 +fi
 +
 +if test "${aapi_tp_swap_xy}" = "yes"; then
-+	fdt set /soc/i2c@1c2ac00/tp-gt911@5d touchscreen-swapped-x-y;
-+fi
-+if test -n "${aapi_tp_x_mm}"; then
-+	fdt set /soc/i2c@1c2ac00/tp-gt911@5d touchscreen-x-mm "<${aapi_tp_x_mm}>";
-+fi
-+if test -n "${aapi_tp_y_mm}"; then
-+	fdt set /soc/i2c@1c2ac00/tp-gt911@5d touchscreen-y-mm "<${aapi_tp_y_mm}>";
++	fdt set ${tp_path} touchscreen-swapped-x-y;
 +fi
 +
-+if test -n "${aapi_codec_sysclk_ratio}"; then
-+	fdt set /pcm1803 sysclk-ratio "<${aapi_codec_sysclk_ratio}>";
++if test -n "${aapi_tp_x_mm}"; then
++	fdt set ${tp_path} touchscreen-x-mm "<${aapi_tp_x_mm}>";
 +fi
++if test -n "${aapi_tp_y_mm}"; then
++	fdt set ${tp_path} touchscreen-y-mm "<${aapi_tp_y_mm}>";
++fi
++
++# If sysclk ratio rotation is empty, default to 512
++# meaning 48KHz sample rate if the clock source is a 24.576M crystal
++if test -z "${aapi_codec_sysclk_ratio}"; then
++	setenv aapi_codec_sysclk_ratio "512"
++fi
++
++if fdt get value codec_val /codec-pcm1803 compatible; then
++	fdt set /codec-pcm1803 sysclk-ratio "<${aapi_codec_sysclk_ratio}>";
++fi
++
++# Clean up local script variables to avoid environment pollution
++setenv lcd_path
++setenv tp_path
++setenv codec_val
 -- 
-2.43.0
+2.53.0
 

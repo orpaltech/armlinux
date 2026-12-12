@@ -67,8 +67,8 @@ if [ "${BOOTLOADER}" = uboot ] ; then
 
 else
   sed -i "s/^\(kernel=\).*/\1${KERNEL_IMAGE_TARGET}/" ${BOOT_DIR}/config.txt
-fi
 
+fi
 
 sed -i "s/^\(device_tree=\).*/\1${DTB_FILE_NAME}/" ${BOOT_DIR}/config.txt
 
@@ -82,3 +82,5 @@ if [ "${KERNEL_ARCH}" = arm64 ] ; then
 fi
 
 printf "\n# enable serial console\nenable_uart=1\nuart_2ndstage=1\n" >> ${BOOT_DIR}/config.txt
+
+echo "[+] Done."

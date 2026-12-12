@@ -1,5 +1,5 @@
 OPENSSL_REPO_URL="https://github.com/openssl/openssl.git"
-OPENSSL_VERSION=3.6.0
+OPENSSL_VERSION=4.1.0
 OPENSSL_BRANCH=master
 OPENSSL_TAG="openssl-${OPENSSL_VERSION}"
 OPENSSL_SRC_DIR=${EXTRADIR}/openssl
@@ -7,8 +7,7 @@ OPENSSL_BUILD_DIR=${OPENSSL_SRC_DIR}/${BB_BUILD_OUT}
 OPENSSL_REBUILD=yes
 
 
-openssl_install()
-{
+openssl_install() {
     local PKG_NAME=${1:-"openssl"}
 
     # build openssl
@@ -20,7 +19,7 @@ openssl_install()
                     $OPENSSL_BRANCH \
                     $OPENSSL_TAG
 
-    if [ "${OPENSSL_REBUILD}" = yes ] ; then
+    if is_true "${OPENSSL_REBUILD}" ; then
         rm -rf ${OPENSSL_BUILD_DIR}
     fi
 
@@ -52,5 +51,4 @@ openssl_install()
     [ $? -eq 0 ] || exit $?;
 
     echo "${SOURCE_NAME}: Done."
-    unset PKG_FORCE_CLEAN
 }

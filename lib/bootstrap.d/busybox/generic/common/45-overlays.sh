@@ -8,10 +8,9 @@ SOURCE_NAME=$(basename ${BASH_SOURCE[0]})
 # ############ helper functions ##############
 #
 
-install_overlays()
-{
-	local dest_overlay_dir="${BOOT_DIR}/overlays"
-	local build_overlay_dir="${KERNEL_SOURCE_DIR}/arch/${KERNEL_ARCH}/boot/dts/${KERNEL_OVERLAY_DIR}"
+install_overlays() {
+    local dest_overlay_dir="${BOOT_DIR}/overlays"
+    local build_overlay_dir="${KERNEL_SOURCE_DIR}/arch/${KERNEL_ARCH}/boot/dts/${KERNEL_OVERLAY_DIR}"
 
 	local dtbo_count=$(count_files "${build_overlay_dir}/${OVERLAY_PREFIX}-*.dtbo")
 	if [ ${dtbo_count} -gt 0 ] ; then

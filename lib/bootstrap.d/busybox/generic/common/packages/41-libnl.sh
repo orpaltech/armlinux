@@ -1,14 +1,13 @@
 LIBNL_REPO_URL="https://github.com/thom311/libnl.git"
-LIBNL_VERSION=3_11_0
 LIBNL_BRANCH=main
+LIBNL_VERSION=3_12_0
 LIBNL_TAG="libnl${LIBNL_VERSION}"
 LIBNL_SRC_DIR=${EXTRADIR}/libnl
 LIBNL_BUILD_DIR=${LIBNL_SRC_DIR}/${BB_BUILD_OUT}
 LIBNL_REBUILD=yes
 
 
-libnl_install()
-{
+libnl_install() {
     local PKG_NAME=${1:-"libnl"}
 
     # build libnl
@@ -20,7 +19,7 @@ libnl_install()
                     $LIBNL_BRANCH \
                     $LIBNL_TAG
 
-    if [ "${LIBNL_REBUILD}" = yes ] ; then
+    if is_true "${LIBNL_REBUILD}" ; then
         rm -rf ${LIBNL_BUILD_DIR}
     fi
 

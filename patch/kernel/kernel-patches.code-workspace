@@ -1,0 +1,36 @@
+{
+  "folders": [
+    {
+      "name": "Common Patches",
+      "path": "patching"
+    },
+    {
+      "name": "ArmLinux",
+      "path": "armlinux/patching"
+    },
+    {
+      "name": "AA-Pi",
+      "path": "aapi/patching"
+    },
+    {
+      "name": "SmartHub",
+      "path": "smarthub/patching"
+    }
+  ],
+  "settings": {
+    "explorer.compactFolders": false,
+    "workbench.tree.indent": 16,
+    "workbench.tree.renderIndentGuides": "always",
+    "explorer.decorations.colors": false,
+    "explorer.decorations.badges": false,
+    "git.decorations.enabled": false,
+    "git.openRepositoryInParentFolders": "never",
+    "files.exclude": {
+      ".vscode": true,
+      "**/*-patch/[!0-9Ccp]*": true,
+      "**/*-patch/C[!H]*": true,
+      "**/*-patch/c[!o]*": true,
+      "**/*-patch/p[!a]*": true
+    }
+  }
+}

@@ -1,5 +1,5 @@
 LIBUSB_REPO_URL="https://github.com/libusb/libusb.git"
-LIBUSB_VERSION=1.0.29
+LIBUSB_VERSION=1.0.30
 LIBUSB_BRANCH=master
 LIBUSB_TAG="v${LIBUSB_VERSION}"
 LIBUSB_SRC_DIR=${EXTRADIR}/libusb
@@ -7,13 +7,11 @@ LIBUSB_BUILD_DIR=${LIBUSB_SRC_DIR}/${BB_BUILD_OUT}
 LIBUSB_REBUILD=yes
 
 
-libusb_install()
-{
+libusb_install() {
     local PKG_NAME=${1:-"libusb"}
 
     # build libusb library
-    local PKG_FORCE_CLEAN="${LIBUSB_REBUILD}"
-
+    PKG_FORCE_CLEAN="${LIBUSB_REBUILD}" \
     update_src_pkg "${PKG_NAME}" \
                     $LIBUSB_VERSION \
                     $LIBUSB_SRC_DIR \
@@ -21,7 +19,7 @@ libusb_install()
                     $LIBUSB_BRANCH \
                     $LIBUSB_TAG
 
-    if [ "${LIBUSB_REBUILD}" = yes ] ; then
+    if is_true "${LIBUSB_REBUILD}" ; then
         rm -rf ${LIBUSB_BUILD_DIR}
     fi
 

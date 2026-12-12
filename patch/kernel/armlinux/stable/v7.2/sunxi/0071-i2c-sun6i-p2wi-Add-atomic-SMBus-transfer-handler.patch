@@ -1,0 +1,77 @@
+From 5329c6a3268693b55e0fcc038c2efa4d36ed48f6 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Sun, 6 Sep 2026 21:04:58 +0300
+Subject: [PATCH] i2c/sun6i-p2wi: Add atomic SMBus transfer handler
+
+---
+ drivers/i2c/busses/i2c-sun6i-p2wi.c | 52 +++++++++++++++++++++++++++++
+ 1 file changed, 52 insertions(+)
+
+diff --git a/drivers/i2c/busses/i2c-sun6i-p2wi.c b/drivers/i2c/busses/i2c-sun6i-p2wi.c
+index fb5280b..17a758e 100644
+--- a/drivers/i2c/busses/i2c-sun6i-p2wi.c
++++ b/drivers/i2c/busses/i2c-sun6i-p2wi.c
+@@ -169,8 +169,60 @@ static int p2wi_smbus_xfer(struct i2c_adapter *adap, u16 addr,
+ 	return 0;
+ }
+ 
++static int p2wi_smbus_xfer_atomic(struct i2c_adapter *adap, u16 addr,
++				  unsigned short flags, char read_write,
++				  u8 command, int protocol, union i2c_smbus_data *data)
++{
++	struct p2wi *p2wi = i2c_get_adapdata(adap);
++	unsigned long dlen = P2WI_DLEN_DATA_LENGTH(1);
++	u32 ints_status = 0;
++	int i;
++
++	if (p2wi->target_addr >= 0 && addr != p2wi->target_addr)
++		return -EINVAL;
++
++	if (!data)
++		return -EINVAL;
++
++	/* 1. Pack register commands explicitly inside isolated function context */
++	writel(command, p2wi->regs + P2WI_DADDR0);
++
++	if (read_write == I2C_SMBUS_WRITE)
++		writel(data->byte, p2wi->regs + P2WI_DATA0);
++	else
++		dlen |= P2WI_DLEN_READ;
++
++	writel(dlen, p2wi->regs + P2WI_DLEN);
++
++	/* 2. Fire transfer start parameters while disabling standard interrupt routes */
++	writel(P2WI_CTRL_START_TRANS, p2wi->regs + P2WI_CTRL);
++
++	/* 3. PURE POLL CONTEXT LOOP: Completely immune to frozen system states */
++	for (i = 0; i < 200000; i++) {
++		ints_status = readl(p2wi->regs + P2WI_INTS);
++		if (ints_status & (P2WI_INTS_TRANS_OVER | P2WI_INTS_TRANS_ERR | P2WI_INTS_LOAD_BSY)) {
++			/* Clear the status flag bytes immediately over the hardware bus register */
++			writel(ints_status, p2wi->regs + P2WI_INTS);
++			break;
++		}
++		cpu_relax();
++	}
++
++	if (ints_status & P2WI_INTS_LOAD_BSY)
++		return -EBUSY;
++
++	if (ints_status & P2WI_INTS_TRANS_ERR)
++		return -ENXIO;
++
++	if (read_write == I2C_SMBUS_READ)
++		data->byte = readl(p2wi->regs + P2WI_DATA0);
++
++	return 0;
++}
++
+ static const struct i2c_algorithm p2wi_algo = {
+ 	.smbus_xfer = p2wi_smbus_xfer,
++	.smbus_xfer_atomic = p2wi_smbus_xfer_atomic,
+ 	.functionality = p2wi_functionality,
+ };
+ 
+-- 
+2.43.0
+

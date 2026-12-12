@@ -1,6 +1,6 @@
-From 6ee09682451030ad43ef08051bf36f80c83c1f33 Mon Sep 17 00:00:00 2001
+From 7099fd24b89d89a2cfd94e61e0a4a2f649fc3005 Mon Sep 17 00:00:00 2001
 From: Sergey Suloev <sergey.suloev@gmail.com>
-Date: Mon, 28 Jul 2025 18:49:41 +0300
+Date: Tue, 30 Dec 2025 21:28:32 +0300
 Subject: [PATCH] net: wireless: Add Espressif ESP-Hosted-NG driver
 
 ---
@@ -30,14 +30,14 @@ Subject: [PATCH] net: wireless: Add Espressif ESP-Hosted-NG driver
  .../esp_hosted_ng/include/esp_utils.h         |   50 +
  .../espressif/esp_hosted_ng/include/main.h    |   23 +
  .../espressif/esp_hosted_ng/include/utils.h   |   45 +
- .../wireless/espressif/esp_hosted_ng/main.c   | 1097 ++++++++
+ .../wireless/espressif/esp_hosted_ng/main.c   | 1099 ++++++++
  .../espressif/esp_hosted_ng/sdio/esp_sdio.c   |  958 +++++++
  .../esp_hosted_ng/sdio/esp_sdio_api.c         |  149 ++
  .../esp_hosted_ng/sdio/esp_sdio_api.h         |   17 +
  .../esp_hosted_ng/sdio/esp_sdio_decl.h        |   85 +
  .../espressif/esp_hosted_ng/spi/esp_spi.c     |  639 +++++
  .../espressif/esp_hosted_ng/spi/esp_spi.h     |   34 +
- 33 files changed, 8813 insertions(+)
+ 33 files changed, 8815 insertions(+)
  create mode 100644 drivers/net/wireless/espressif/Kconfig
  create mode 100644 drivers/net/wireless/espressif/Makefile
  create mode 100644 drivers/net/wireless/espressif/esp_hosted_ng/Kconfig
@@ -6072,10 +6072,10 @@ index 0000000..23dae83
 +#endif
 diff --git a/drivers/net/wireless/espressif/esp_hosted_ng/main.c b/drivers/net/wireless/espressif/esp_hosted_ng/main.c
 new file mode 100644
-index 0000000..57f84c4
+index 0000000..d23f931
 --- /dev/null
 +++ b/drivers/net/wireless/espressif/esp_hosted_ng/main.c
-@@ -0,0 +1,1097 @@
+@@ -0,0 +1,1099 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Espressif Systems Wireless LAN device driver
@@ -6110,6 +6110,8 @@ index 0000000..57f84c4
 +int log_level = CONFIG_ESP_HOSTED_NG_LOG_LEVEL;
 +#define VERSION_BUFFER_SIZE 50
 +char version_str[VERSION_BUFFER_SIZE];
++
++#define CONFIG_ALLOW_MULTICAST_WAKEUP	1
 +
 +static void deinit_adapter(void);
 +

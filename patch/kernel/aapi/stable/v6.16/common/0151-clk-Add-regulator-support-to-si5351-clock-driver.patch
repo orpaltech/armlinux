@@ -1,6 +1,6 @@
-From 7b6fc4af9388b55bb22efdf6e486e2101ebd3ee2 Mon Sep 17 00:00:00 2001
-From: Sergey <ssuloev@orpaltech.com>
-Date: Tue, 20 May 2025 12:19:00 +0300
+From c4eb2281acd2c69a97696918d5c1666e6dcf5d67 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Tue, 27 Oct 2026 13:32:50 +0300
 Subject: [PATCH] clk: Add regulator support to si5351 clock driver
 
 ---
@@ -318,5 +318,5 @@ index a4c92c5..58f4382 100644
  };
  module_i2c_driver(si5351_driver);
 -- 
-2.43.0
+2.53.0
 

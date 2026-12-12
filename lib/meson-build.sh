@@ -2,7 +2,7 @@
 # Install Meson - open source build system
 #
 
-MESON_RELEASE="1.7.0"
+MESON_RELEASE="1.12.1"
 MESON_BASE_DIR=${EXTRADIR}/meson
 MESON_DIR=${MESON_BASE_DIR}/meson-${MESON_RELEASE}
 MESON_TAR_FILE="meson-${MESON_RELEASE}.tar.gz"

@@ -1,4 +1,4 @@
-source "${BASH_SOURCE%/*}/rpi-common.inc"
+source "${LIBDIR}/boards/include/rpi-common.inc"
 
 #
 # Default RaspberryPi aarch64 configuration
@@ -9,6 +9,9 @@ DPKG_ARCH=arm64
 KERNEL_ARCH="${SOC_ARCH}"
 UBOOT_ARCH="${SOC_ARCH}"
 LINUX_PLATFORM="aarch64-linux-gnu"
+
+# Cmake build parameters
+CMAKE_CPU="aarch64"
 
 # Meson build tool parameters
 MESON_CPU_FAMILY="aarch64"

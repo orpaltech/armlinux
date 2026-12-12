@@ -96,6 +96,7 @@ case "$MODE" in
 				;;
 			post-up)
 				init_wpa_cli 		|| { kill_wpa_supplicant; exit 1; }
+				type iw >/dev/null 2>&1	&& iw dev "$IFACE" set power_save off
 				;;
 		esac
 		;;

@@ -19,26 +19,65 @@
 
 GCC_VERSION=13
 
-REQUIRED_PACKAGES="autoconf autogen automake "\
-"build-essential bc binfmt-support bison bmap-tools "\
-"ccache cmake cpio crossbuild-essential-armhf crossbuild-essential-arm64 "\
-"debootstrap debian-archive-keyring device-tree-compiler dialog dosfstools dropbear "\
-"debhelper "\
-"fakeroot flex "\
-"gawk git gpg gpgv "\
-"kmod "\
-"libmpc-dev libelf-dev libglib2.0-dev libgnutls28-dev libssl-dev libncurses-dev libtool lynx lzip "\
-"ninja-build "\
-"qemu-system-arm qemu-user-static quilt "\
-"patch python3 python3-pip python3-mako "\
-"rsync "\
-"sunxi-tools swig "\
-"texi2html texinfo "\
-"u-boot-tools "\
-"whois "\
-"xdotool xz-utils "\
-"zstd "\
-"gcc-${GCC_VERSION} g++-${GCC_VERSION}"
+REQUIRED_PACKAGES=(
+    "autoconf"
+    "autogen"
+    "automake"
+    "build-essential"
+    "bc"
+    "binfmt-support"
+    "bison"
+    "bmap-tools"
+    "ccache"
+    "cmake"
+    "cpio"
+    "crossbuild-essential-armhf"
+    "crossbuild-essential-arm64"
+    "debootstrap"
+    "debian-archive-keyring"
+    "device-tree-compiler"
+    "dialog"
+    "dosfstools"
+    "dropbear"
+    "debhelper"
+    "fakeroot"
+    "flex"
+    "gawk"
+    "git"
+    "gpg"
+    "gpgv"
+    "kmod"
+    "libmpc-dev"
+    "libelf-dev"
+    "libglib2.0-dev"
+    "libgnutls28-dev"
+    "libssl-dev"
+    "libncurses-dev"
+    "libtool"
+    "lynx"
+    "lzip"
+    "ninja-build"
+    "qemu-system-arm"
+    "qemu-user-static"
+    "quilt"
+    "patch"
+    "python3"
+    "python3-pip"
+    "python3-mako"
+    "rsync"
+    "sunxi-tools"
+    "swig"
+    "spirv-tools"
+    "texi2html"
+    "texinfo"
+    "u-boot-tools"
+    "whois"
+    "xdotool"
+    "xz-utils"
+    "zstd"
+    "gcc-${GCC_VERSION}"
+    "g++-${GCC_VERSION}"
+)
 
 # will find out missing required packages
 MISSING_PACKAGES=""
@@ -50,7 +89,7 @@ get_host_pkgs()
 	display_alert "Updating host packages..." "" "info"
 
 	# Check if all required packages are installed on the build system
-	for package in $REQUIRED_PACKAGES ; do
+	for package in "${REQUIRED_PACKAGES[@]}"; do
 		if [ "`dpkg-query -W -f='${Status}' $package 2> /dev/null`" != "install ok installed" ] ; then
 			MISSING_PACKAGES="${MISSING_PACKAGES} $package"
 		fi

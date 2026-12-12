@@ -8,8 +8,7 @@ PKG_CONFIG_REBUILD=yes
 PKG_CONFIG_LIBC=gnu
 
 
-pkg_config_install()
-{
+pkg_config_install() {
     local PKG_NAME=${1:-"pkg-config"}
 
     # build pkg-config

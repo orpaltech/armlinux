@@ -1,5 +1,5 @@
 SYSKLOGD_REPO_URL="https://github.com/troglobit/sysklogd.git"
-SYSKLOGD_VERSION=2.7.2
+SYSKLOGD_VERSION=2.8.0
 SYSKLOGD_BRANCH=master
 SYSKLOGD_TAG="v${SYSKLOGD_VERSION}"
 SYSKLOGD_SRC_DIR=${EXTRADIR}/sysklogd
@@ -7,8 +7,7 @@ SYSKLOGD_BUILD_DIR=${SYSKLOGD_SRC_DIR}/${BB_BUILD_OUT}
 SYSKLOGD_REBUILD=yes
 
 
-sysklogd_install()
-{
+sysklogd_install() {
     local PKG_NAME=${1:-"sysklogd"}
 
     # build sysklogd
@@ -20,7 +19,7 @@ sysklogd_install()
                     $SYSKLOGD_BRANCH \
                     $SYSKLOGD_TAG
 
-    if [ "${SYSKLOGD_REBUILD}" = yes ] ; then
+    if is_true "${SYSKLOGD_REBUILD}" ; then
         rm -rf ${SYSKLOGD_BUILD_DIR}
     fi
 

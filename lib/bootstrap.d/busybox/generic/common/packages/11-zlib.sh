@@ -1,18 +1,16 @@
 ZLIB_REPO_URL="https://github.com/madler/zlib.git"
-ZLIB_VERSION=1.3.1
+ZLIB_VERSION=1.4
 ZLIB_BRANCH=develop
 ZLIB_TAG="v${ZLIB_VERSION}"
 ZLIB_SRC_DIR=${EXTRADIR}/zlib
 ZLIB_BUILD_DIR=${ZLIB_SRC_DIR}/${BB_BUILD_OUT}
 ZLIB_REBUILD=yes
 
-zlib_install()
-{
+zlib_install() {
     local PKG_NAME=${1:-"zlib"}
 
     # build zlib
-    local PKG_FORCE_CLEAN="${ZLIB_REBUILD}"
-
+    PKG_FORCE_CLEAN="${ZLIB_REBUILD}" \
     update_src_pkg "${PKG_NAME}" \
                     $ZLIB_VERSION \
                     $ZLIB_SRC_DIR \
@@ -20,7 +18,7 @@ zlib_install()
                     $ZLIB_BRANCH \
                     $ZLIB_TAG
 
-    if [ "${ZLIB_REBUILD}" = yes ] ; then
+    if is_true "${ZLIB_REBUILD}" ; then
         rm -rf ${ZLIB_BUILD_DIR}
     fi
 

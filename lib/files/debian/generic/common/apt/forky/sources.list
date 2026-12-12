@@ -1,0 +1,8 @@
+deb http://deb.debian.org/debian forky main
+# deb-src http://deb.debian.org/debian forky main
+
+deb http://deb.debian.org/debian-security/ forky-security main
+# deb-src http://deb.debian.org/debian-security/ forky-security main
+
+deb http://deb.debian.org/debian forky-updates main
+# deb-src http://deb.debian.org/debian forky-updates main

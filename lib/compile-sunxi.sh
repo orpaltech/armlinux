@@ -13,7 +13,7 @@
 # as published by the Free Software Foundation; either version 2
 # of the License, or (at your option) any later version.
 #
-# Copyright (C) 2013-2025 ORPAL Technology, Inc.
+# Copyright (C) 2013-2026 ORPAL Technology, Inc.
 #
 ########################################################################
 
@@ -26,6 +26,7 @@ update_firmware()
 {
 	if [ ! -z "${FIRMWARE_ATF_URL}" ] ; then
 	    PKG_FORCE_CLEAN=yes \
+	    PKG_FETCH_DEPTH=1 \
 		update_src_pkg $FIRMWARE_ATF_NAME \
 				$FIRMWARE_ATF_VER \
 				$FIRMWARE_ATF_SRC_DIR \
@@ -37,6 +38,7 @@ update_firmware()
 
 	if [ ! -z "${FIRMWARE_SCP_URL}" ] ; then
 	    PKG_FORCE_CLEAN=yes \
+	    PKG_FETCH_DEPTH=1 \
 		update_src_pkg $FIRMWARE_SCP_NAME \
 				$FIRMWARE_SCP_VER \
 				$FIRMWARE_SCP_SRC_DIR \

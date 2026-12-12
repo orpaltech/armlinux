@@ -1,13 +1,12 @@
 RSYNC_REPO_URL="https://github.com/RsyncProject/rsync.git"
-RSYNC_VERSION=3.4.1
+RSYNC_VERSION=3.4.4
 RSYNC_BRANCH=master
 RSYNC_TAG="v${RSYNC_VERSION}"
 RSYNC_SRC_DIR=${EXTRADIR}/rsync
 RSYNC_BUILD_DIR=${RSYNC_SRC_DIR}/${BB_BUILD_OUT}
 RSYNC_FORCE_REBUILD=yes
 
-rsync_install()
-{
+rsync_install() {
     local PKG_NAME=${1:-"rsync"}
 
     # build rsync
@@ -19,7 +18,7 @@ rsync_install()
                     $RSYNC_BRANCH \
                     $RSYNC_TAG
 
-    if [ "${RSYNC_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${RSYNC_FORCE_REBUILD}" ; then
         rm -rf ${RSYNC_BUILD_DIR}
     fi
 

@@ -2,7 +2,7 @@
 # Install audio support packages
 #
 ALSALIB_REPO_URL="https://github.com/alsa-project/alsa-lib.git"
-ALSALIB_VERSION=1.2.14
+ALSALIB_VERSION=1.2.16
 ALSALIB_BRANCH=master
 ALSALIB_TAG="v${ALSALIB_VERSION}"
 ALSALIB_SRC_DIR=${EXTRADIR}/alsa-lib
@@ -10,7 +10,7 @@ ALSALIB_BUILD_DIR=${ALSALIB_SRC_DIR}/${BB_BUILD_OUT}
 
 
 ALSA_UTILS_REPO_URL="https://github.com/alsa-project/alsa-utils.git"
-ALSA_UTILS_VERSION=1.2.14
+ALSA_UTILS_VERSION=1.2.16
 ALSA_UTILS_BRANCH=master
 ALSA_UTILS_TAG="v${ALSA_UTILS_VERSION}"
 ALSA_UTILS_SRC_DIR=${EXTRADIR}/alsa-utils
@@ -35,7 +35,7 @@ alsa_lib_install()
                     $ALSALIB_BRANCH \
                     $ALSALIB_TAG
 
-    if [ "${SND_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${SND_FORCE_REBUILD}"; then
 	rm -rf ${ALSALIB_BUILD_DIR}
     fi
 
@@ -88,7 +88,7 @@ alsa_utils_install()
                     $ALSA_UTILS_BRANCH \
                     $ALSA_UTILS_TAG
 
-    if [ "${SND_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${SND_FORCE_REBUILD}"; then
         rm -rf ${ALSA_UTILS_BUILD_DIR}
     fi
 
@@ -98,33 +98,27 @@ alsa_utils_install()
     if test -d ${ALSALIB_SRC_DIR}/utils && ! test -r `aclocal --print-ac-dir`/alsa.m4; then
 	ACLOCAL_FLAGS="$ACLOCAL_FLAGS -I ${ALSALIB_SRC_DIR}/utils"
     fi
-    aclocal $ACLOCAL_FLAGS
-    # save original files to avoid stupid modifications by gettextize
-    cp Makefile.am Makefile.am.ok
-    cp configure.ac configure.ac.ok
-    setsid gettextize -c -f --no-changelog
-    echo "EXTRA_DIST = gettext.m4" > m4/Makefile.am
-    cp Makefile.am.ok Makefile.am
-    cp configure.ac.ok configure.ac
-    touch ltconfig
-    libtoolize --force --copy --automake
-    aclocal $ACLOCAL_FLAGS
-    autoheader
-    automake --foreign --copy --add-missing
-    touch depcomp		# for older automake
-    autoconf
 
+    # Stub gettext files so autoreconf succeeds without building GNU gettext
+    touch config.rpath
+    mkdir -p po
+    cat << 'EOF' > po/Makefile.in.in
+all:
+install:
+clean:
+distclean:
+EOF
+    AUTOPOINT=true autoreconf -vfi -I m4 $ACLOCAL_FLAGS
 
     mkdir -p ${ALSA_UTILS_BUILD_DIR}
     cd ${ALSA_UTILS_BUILD_DIR}/
 
     echo "${SOURCE_NAME}: Configure alsa-utils ..."
 
-
     CFLAGS="-I${R}/usr/include"
     LDFLAGS="-L${R}/usr/lib"
 
-    PKG_CONFIG=/bin/false \
+    PKG_CONFIG="${BB_PKG_CONFIG}" \
     CC=${BB_GCC} CXX=${BB_CXX} LD=${BB_LD} NM=${BB_NM} OBJDUMP=${BB_OBJDUMP} STRIP=${BB_STRIP} RANLIB=${BB_RANLIB} AR=${BB_AR} \
     CFLAGS="${CFLAGS} -O2 -Wall -W -Wunused-const-variable=0 -pipe" \
     LDFLAGS="${LDFLAGS}" \
@@ -135,7 +129,7 @@ alsa_utils_install()
                 --srcdir=${ALSA_UTILS_SRC_DIR} \
                 --prefix=/usr \
 		--with-sysroot=${R} \
-		--disable-alsaloop  --disable-nhlt  --disable-xmlto --disable-rst2man
+		--disable-nls	--disable-alsaloop  --disable-nhlt  --disable-xmlto --disable-rst2man
 
 
     echo "${SOURCE_NAME}: Done."
@@ -161,7 +155,7 @@ alsa_utils_install()
 
 if is_true "${ENABLE_SOUND}"; then
 
-    [[ ${CLEAN} =~ (^|,)sound(,|$) ]] && SND_FORCE_REBUILD=yes
+    [[ ${CLEAN} =~ (^|,)sound(,|$) ]] && SND_FORCE_REBUILD=y
     set -x
     SND_FORCE_REBUILD=${SND_FORCE_REBUILD:="no"}
     set +x

@@ -110,7 +110,7 @@ if [ "${KERNEL_DIR}" != "${KERNEL_SOURCE_DIR}" ] ; then
 fi
 
 # Setup kernel boot environment
-CMDLINE="${CMDLINE} consoleblank=0 loglevel=8 earlyprintk rootfstype=ext4 rootwait panic=10 init=/bin/systemd systemd.unified_cgroup_hierarchy=0"
+CMDLINE="${CMDLINE} consoleblank=0 loglevel=8 earlyprintk rootfstype=ext4 rootwait panic=10 init=/sbin/init systemd.unified_cgroup_hierarchy=1"
 
 # Remove IPv6 networking support
 if [ "${ENABLE_IPV6}" != yes ] ; then
@@ -154,3 +154,5 @@ if [ ! -z "${KERNEL_MODULES}" ] ; then
     echo "${kmod}" > "${ETC_DIR}/modules-load.d/${kmod}.conf"
   done
 fi
+
+echo "[+] Done."

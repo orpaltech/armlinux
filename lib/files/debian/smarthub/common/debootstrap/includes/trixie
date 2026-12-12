@@ -1,0 +1,5 @@
+systemd-dev
+lsb-release
+libfreetype-dev
+gir1.2-freedesktop-dev
+gir1.2-glib-2.0-dev

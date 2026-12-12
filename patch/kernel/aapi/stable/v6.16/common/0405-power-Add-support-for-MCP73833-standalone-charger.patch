@@ -1,13 +1,13 @@
-From b1210e1c0722ed472711370a1eb80dc2f5cb1f4e Mon Sep 17 00:00:00 2001
+From b41c1940fe4748d6f2202357dd32f2aea0a6d0f0 Mon Sep 17 00:00:00 2001
 From: Sergey Suloev <sergey.suloev@gmail.com>
-Date: Thu, 25 Sep 2025 10:56:44 +0300
+Date: Thu, 8 Jan 2026 22:09:44 +0300
 Subject: [PATCH] power: Add support for MCP73833 standalone charger
 
 ---
  drivers/power/supply/Kconfig            |   8 +
  drivers/power/supply/Makefile           |   1 +
- drivers/power/supply/mcp73833-charger.c | 618 ++++++++++++++++++++++++
- 3 files changed, 627 insertions(+)
+ drivers/power/supply/mcp73833-charger.c | 634 ++++++++++++++++++++++++
+ 3 files changed, 643 insertions(+)
  create mode 100644 drivers/power/supply/mcp73833-charger.c
 
 diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
@@ -43,10 +43,10 @@ index 4f5f8e3..cccd884 100644
  obj-$(CONFIG_CHARGER_TPS65090)	+= tps65090-charger.o
 diff --git a/drivers/power/supply/mcp73833-charger.c b/drivers/power/supply/mcp73833-charger.c
 new file mode 100644
-index 0000000..35a9626
+index 0000000..e7ec304
 --- /dev/null
 +++ b/drivers/power/supply/mcp73833-charger.c
-@@ -0,0 +1,618 @@
+@@ -0,0 +1,634 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Microchip MCP73833 standalone battery charger driver
@@ -123,7 +123,8 @@ index 0000000..35a9626
 +	struct power_supply	*charger;
 +	struct gpio_desc	*enable_gpio;
 +	struct gpio_desc	*fast_charge_gpio;
-+	bool			fast_charge_enabled;
++	bool			enabled;
++	bool			fast_charge;
 +
 +	struct mcp73833_status_line	pg;
 +	struct mcp73833_status_line	stat1;
@@ -186,24 +187,15 @@ index 0000000..35a9626
 +
 +static int mcp73833_charger_read_enable(struct mcp73833_charger *mcp, bool *val)
 +{
-+	int ret;
-+
-+	ret = gpiod_get_value_cansleep(mcp->enable_gpio);
-+	if (ret < 0) {
-+		dev_err(mcp->dev, "Failed to read enable state\n");
-+		return ret;
-+	}
-+
-+	// report enable value "as is"
-+	*val = ( ret > 0 );
-+	dev_dbg(mcp->dev, "enable is %s\n", (*val ? "HI" : "LO"));
++	*val = mcp->enabled;
++	dev_dbg(mcp->dev, "enable is %s\n", (*val ? "ON" : "OFF"));
 +
 +	return 0;
 +}
 +
 +static int mcp73833_charger_read_fast_charge(struct mcp73833_charger *mcp, bool *val)
 +{
-+	*val = mcp->fast_charge_enabled;
++	*val = mcp->fast_charge;
 +	dev_dbg(mcp->dev, "fast charge is %s\n", (*val ? "ON" : "OFF"));
 +
 +	return 0;
@@ -360,15 +352,29 @@ index 0000000..35a9626
 +{
 +	struct power_supply *psy = dev_to_psy(dev);
 +	struct mcp73833_charger *mcp = power_supply_get_drvdata(psy);
++	bool enable;
 +	long val;
 +	int ret;
 +
 +	if (kstrtol(buf, 10, &val) < 0)
 +		return -EINVAL;
 +
-+	ret = gpiod_set_value_cansleep(mcp->enable_gpio, val);
++	enable = (val != 0);
++
++	/* MOSFET must be enabled and RELAY disabled in fast mode
++	 * and vice-versa in normal mode
++	 */
++	ret = gpiod_set_value_cansleep(mcp->fast_charge_gpio,
++					enable && mcp->fast_charge);
 +	if (ret < 0)
 +		return ret;
++
++	ret = gpiod_set_value_cansleep(mcp->enable_gpio,
++					enable && !mcp->fast_charge);
++	if (ret < 0)
++		return ret;
++
++	mcp->enabled = enable;
 +
 +	return count;
 +}
@@ -396,23 +402,30 @@ index 0000000..35a9626
 +{
 +	struct power_supply *psy = dev_to_psy(dev);
 +	struct mcp73833_charger *mcp = power_supply_get_drvdata(psy);
++	bool fast_charge;
 +	long val;
 +	int ret;
 +
 +	if (kstrtol(buf, 10, &val) < 0)
 +		return -EINVAL;
 +
-+	if (val == 0) {
-+		// disable fast charge: set gpio to IN mode
-+		ret = gpiod_direction_input(mcp->fast_charge_gpio);
-+	} else {
-+		// enable fast charge: set gpio to OUT mode
-+		ret = gpiod_direction_output(mcp->fast_charge_gpio, 1);
-+	}
-+	if (ret < 0)
-+		return ret;
++	fast_charge = (val != 0);
 +
-+	mcp->fast_charge_enabled = (val != 0);
++	if (mcp->enabled) {
++		/* MOSFET is enabled while RELAY is disabled in fast mode,
++		 * and vice-versa in normal mode
++		 */
++		ret = gpiod_set_value_cansleep(mcp->fast_charge_gpio, fast_charge);
++		if (ret < 0)
++			return ret;
++
++		ret = gpiod_set_value_cansleep(mcp->enable_gpio, !fast_charge);
++		if (ret < 0)
++			return ret;
++	}
++
++	/* If charger is disabled we only set flag and exit */
++	mcp->fast_charge = fast_charge;
 +
 +	return count;
 +}
@@ -568,14 +581,17 @@ index 0000000..35a9626
 +		return ret;
 +	}
 +
-+	/* fast charge line, normal charge is set when gpio open IN */
-+	mcp->fast_charge_gpio = devm_gpiod_get(dev, "fast-charge", GPIOD_IN);
++	/* fast charge line, normal charge is ON by default */
++	mcp->fast_charge_gpio = devm_gpiod_get(dev, "fast-charge", GPIOD_OUT_LOW);
 +	if (IS_ERR(mcp->fast_charge_gpio)) {
 +		ret = dev_err_probe(dev, PTR_ERR(mcp->fast_charge_gpio),
 +					"Could not get fast-charge gpio\n");
 +		return ret;
 +	}
-+	mcp->fast_charge_enabled = false;
++
++	/* charger is enabled in NORMAL mode */
++	mcp->enabled = true;
++	mcp->fast_charge = false;
 +
 +	wq_name = devm_kasprintf(dev, GFP_KERNEL, "wq-%s", name);
 +	if (!wq_name)

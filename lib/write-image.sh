@@ -20,8 +20,8 @@
 if [ -f "${LIBDIR}/image-${SOC_FAMILY}.sh" ] ; then
 . ${LIBDIR}/image-${SOC_FAMILY}.sh
 else
-	echo "error: image creation script not found for ${SOC_FAMILY}!"
-	exit 1
+  echo "error: image creation script not found for ${SOC_FAMILY}!" >&2
+  exit 1
 fi
 
 
@@ -76,7 +76,7 @@ write_image()
 	fi
 
     else
-	echo "error: unknown media type!"
+	echo "error: unknown media type!" >&2
 	exit 1
     fi
 

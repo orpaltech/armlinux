@@ -15,12 +15,12 @@ DEBIAN_VARIANT=
 COMPONENTS="main,contrib"
 
 # Use non-free Debian packages if needed
-if [ "${DEBIAN_NONFREE}" = yes ] ; then
-  COMPONENTS="${COMPONENTS},non-free"
+if is_true "${DEBIAN_NONFREE}" ; then
+  COMPONENTS="${COMPONENTS},non-free,non-free-firmware"
 fi
 
 # Use minbase bootstrap variant which only includes essential packages
-if [ "${DEBIAN_MINBASE}" = yes ] ; then
+if is_true "${DEBIAN_MINBASE}" ; then
   DEBIAN_VARIANT="--variant=minbase"
 fi
 

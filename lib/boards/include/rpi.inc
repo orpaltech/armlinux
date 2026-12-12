@@ -1,4 +1,4 @@
-source "${BASH_SOURCE%/*}/rpi-common.inc"
+source "${LIBDIR}/boards/include/rpi-common.inc"
 
 #
 # Default RaspberryPi armhf configuration
@@ -9,6 +9,9 @@ DPKG_ARCH=armhf
 KERNEL_ARCH=${SOC_ARCH}
 UBOOT_ARCH="${SOC_ARCH}"
 LINUX_PLATFORM="arm-linux-gnueabihf"
+
+# Cmake build parameters
+CMAKE_CPU="armv7l"
 
 # Meson build tool parameters
 MESON_CPU_FAMILY="arm"

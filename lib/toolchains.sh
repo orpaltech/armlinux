@@ -61,51 +61,63 @@ get_armdev()
 
 	mkdir -p ${ARMDEV_DIR}
 
-	if [ "${TOOLCHAIN_FORCE_UPDATE}" = yes ] ; then
+	if is_true "${TOOLCHAIN_FORCE_UPDATE}" ; then
 		rm -rf ${ARMDEV_DIR}/*
 	fi
 
+	local base_url="https://github.com/orpaltech/arm-toolchain-mirror/releases/download/toolchains"
 
-	mkdir -p ${ARMDEV_DIR}/10
-	cd ${ARMDEV_DIR}/10
 
+	mkdir -p ${ARMDEV_DIR}/13
+	cd ${ARMDEV_DIR}/13
 
 	if [ ! -d "arm-none-linux-gnueabihf" ] ; then
-		tar_url="https://developer.arm.com/-/media/Files/downloads/gnu-a/10.3-2021.07/binrel/gcc-arm-10.3-2021.07-x86_64-arm-none-linux-gnueabihf.tar.xz"
+		tar_url="${base_url}/arm-gnu-toolchain-13.3.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz"
 		extract_tar $tar_url arm-none-linux-gnueabihf
 	fi
 	if [ ! -d "aarch64-none-linux-gnu" ] ; then
-		tar_url="https://developer.arm.com/-/media/Files/downloads/gnu-a/10.3-2021.07/binrel/gcc-arm-10.3-2021.07-x86_64-aarch64-none-linux-gnu.tar.xz"
+		tar_url="${base_url}/arm-gnu-toolchain-13.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
 		extract_tar $tar_url aarch64-none-linux-gnu
-        fi
+	fi
 
 
 	mkdir -p ${ARMDEV_DIR}/11
 	cd ${ARMDEV_DIR}/11
 
-
 	if [ ! -d "arm-none-linux-gnueabihf" ] ; then
-		tar_url="https://developer.arm.com/-/media/Files/downloads/gnu/11.2-2022.02/binrel/gcc-arm-11.2-2022.02-x86_64-arm-none-linux-gnueabihf.tar.xz"
+		tar_url="${base_url}/arm-gnu-toolchain-11.3.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz"
 		extract_tar $tar_url arm-none-linux-gnueabihf
 	fi
 	if [ ! -d "aarch64-none-linux-gnu" ] ; then
-		tar_url="https://developer.arm.com/-/media/Files/downloads/gnu/11.2-2022.02/binrel/gcc-arm-11.2-2022.02-x86_64-aarch64-none-linux-gnu.tar.xz"
+		tar_url="${base_url}/arm-gnu-toolchain-11.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
 		extract_tar $tar_url aarch64-none-linux-gnu
 	fi
 
 
 	mkdir -p ${ARMDEV_DIR}/14
-	cd ${ARMDEV_DIR}/14/
-
+	cd ${ARMDEV_DIR}/14
 
         if [ ! -d "arm-none-linux-gnueabihf" ] ; then
-		tar_url="https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz"
+		tar_url="${base_url}/arm-gnu-toolchain-14.3.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz"
 		extract_tar $tar_url arm-none-linux-gnueabihf
         fi
         if [ ! -d "aarch64-none-linux-gnu" ] ; then
-		tar_url="https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
+		tar_url="${base_url}/arm-gnu-toolchain-14.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
 		extract_tar $tar_url aarch64-none-linux-gnu
         fi
+
+
+	mkdir -p ${ARMDEV_DIR}/15
+	cd ${ARMDEV_DIR}/15
+
+	if [ ! -d "arm-none-linux-gnueabihf" ] ; then
+		tar_url="${base_url}/arm-gnu-toolchain-15.3.rel2-x86_64-arm-none-linux-gnueabihf.tar.xz"
+		extract_tar $tar_url arm-none-linux-gnueabihf
+	fi
+	if [ ! -d "aarch64-none-linux-gnu" ] ; then
+		tar_url="${base_url}/arm-gnu-toolchain-15.3.rel2-x86_64-aarch64-none-linux-gnu.tar.xz"
+		extract_tar $tar_url aarch64-none-linux-gnu
+	fi
 
 	echo "Done."
 }
@@ -120,7 +132,7 @@ get_openrisc()
 
 	OPENRISC_CROSS_DIR="${OPENRISC_DIR}/${OPENRISC_TOOLCHAIN_VER}"
 
-	if [ "${TOOLCHAIN_FORCE_UPDATE}" = yes ] ; then
+	if is_true "${TOOLCHAIN_FORCE_UPDATE}" ; then
 		rm -rf ${OPENRISC_CROSS_DIR}
 	fi
 
@@ -205,6 +217,8 @@ set_cross_compile()
 	fi
 
 	ARMDEV_TOOLCHAIN_BASE_DIR="${ARMDEV_DIR}/${ARMDEV_TOOLCHAIN_VER}/${ARMDEV_TOOLCHAIN_PLATFORM}"
+	ARMDEV_TOOLCHAIN_SYSROOT="${ARMDEV_TOOLCHAIN_BASE_DIR}/${ARMDEV_TOOLCHAIN_PLATFORM}/libc"
+	ARMDEV_TOOLCHAIN_LIB_DIR="${ARMDEV_TOOLCHAIN_BASE_DIR}/${ARMDEV_TOOLCHAIN_PLATFORM}/lib"
 	ARMDEV_CROSS_COMPILE="${ARMDEV_TOOLCHAIN_BASE_DIR}/bin/${ARMDEV_TOOLCHAIN_PLATFORM}-"
 
 	LINARO_TOOLCHAIN_BASE_DIR="${LINARO_DIR}/${LINARO_TOOLCHAIN_VER}/${LINARO_TOOLCHAIN_PLATFORM}"
@@ -231,14 +245,17 @@ set_cross_compile()
 	fi
 
 	if [ -z "${CROSS_COMPILE}" ] ; then
-#		TOOLCHAIN_BASE_DIR=${ARMDEV_TOOLCHAIN_BASE_DIR}
-#		CROSS_COMPILE=${ARMDEV_CROSS_COMPILE}
-#		TOOLCHAIN_NAME=armdev
-		TOOLCHAIN_BASE_DIR=${LINARO_TOOLCHAIN_BASE_DIR}
-		TOOLCHAIN_SYSROOT=${LINARO_TOOLCHAIN_SYSROOT}
-		TOOLCHAIN_NAME=linaro
-		TOOLCHAIN_LIB_DIR=${LINARO_TOOLCHAIN_LIB_DIR}
-		CROSS_COMPILE=${LINARO_CROSS_COMPILE}
+		TOOLCHAIN_BASE_DIR=${ARMDEV_TOOLCHAIN_BASE_DIR}
+		TOOLCHAIN_SYSROOT=${ARMDEV_TOOLCHAIN_SYSROOT}
+		TOOLCHAIN_LIB_DIR=${ARMDEV_TOOLCHAIN_LIB_DIR}
+		TOOLCHAIN_NAME=armdev
+		CROSS_COMPILE=${ARMDEV_CROSS_COMPILE}
+
+#		TOOLCHAIN_BASE_DIR=${LINARO_TOOLCHAIN_BASE_DIR}
+#		TOOLCHAIN_SYSROOT=${LINARO_TOOLCHAIN_SYSROOT}
+#		TOOLCHAIN_LIB_DIR=${LINARO_TOOLCHAIN_LIB_DIR}
+#		TOOLCHAIN_NAME=linaro
+#		CROSS_COMPILE=${LINARO_CROSS_COMPILE}
 	fi
 
 	# declare individual toolchain components

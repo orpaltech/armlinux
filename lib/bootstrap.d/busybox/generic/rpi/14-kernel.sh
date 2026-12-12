@@ -16,7 +16,7 @@ cp ${FIRMWARE_DIR}/${FIRMWARE_NAME}/boot/start*.elf	${BOOT_DIR}/
 
 echo "Prepare cmdline.txt & config.txt"
 # Setup firmware boot cmdline
-CMDLINE="console=tty1 8250.nr_uarts=1 cma=256M dwc_otg.lpm_enable=0 ${CMDLINE}"
+CMDLINE="console=tty1 8250.nr_uarts=1 cma=256M dwc_otg.lpm_enable=0 brcmfmac.feature_disable=0x82000 ${CMDLINE}"
 
 if [ "${BOOTLOADER}" = uboot ] ; then
   KERNEL_BOOT_ARGS="root=ROOTPART ${KERNEL_BOOT_ARGS}"

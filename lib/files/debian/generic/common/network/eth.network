@@ -10,3 +10,6 @@ DHCP=yes
 # Domains=
 # NTP=
 # NTP=
+
+[DHCPv4]
+RouteMetric=100

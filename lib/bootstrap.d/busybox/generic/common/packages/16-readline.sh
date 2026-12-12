@@ -1,4 +1,5 @@
-READLINE_REPO_URL="https://git.savannah.gnu.org/git/readline.git"
+READLINE_REPO_URL="git://git.savannah.gnu.org/readline.git"
+READLINE_REPO_HTTP_URL="https://git.savannah.gnu.org/git/readline.git"
 READLINE_VERSION=8.3
 READLINE_BRANCH=master
 READLINE_TAG=
@@ -7,8 +8,7 @@ READLINE_BUILD_DIR=${READLINE_SRC_DIR}/${BB_BUILD_OUT}
 READLINE_REBUILD=yes
 
 
-readline_install()
-{
+readline_install() {
     local PKG_NAME=${1:-"readline"}
 
     # build readline
@@ -20,7 +20,7 @@ readline_install()
                     $READLINE_BRANCH \
                     $READLINE_TAG
 
-    if [ "${READLINE_REBUILD}" = yes ] ; then
+    if is_true "${READLINE_REBUILD}" ; then
         rm -rf ${READLINE_BUILD_DIR}
     fi
 

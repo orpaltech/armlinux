@@ -52,6 +52,7 @@ create_image()
 		ENABLE_SOUND=${ENABLE_SOUND} \
 		ENABLE_BTH=${ENABLE_BTH} \
 		ENABLE_SDR=${ENABLE_SDR} \
+		ENABLE_QT=${ENABLE_QT} \
 	${LIBDIR}/generate-busybox.sh
 
 	[ $? -eq 0 ] || exit $?;

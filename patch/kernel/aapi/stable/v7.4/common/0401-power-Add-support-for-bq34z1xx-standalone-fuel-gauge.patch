@@ -1,0 +1,372 @@
+From fd3dcd91b894cec00652c2da0e09590cad2440b2 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <ssuloev@orpaltech.ru>
+Date: Fri, 11 Dec 2026 21:53:46 +0300
+Subject: [PATCH] power: Add support for BQ34Z1xx standalone fuel gauge
+
+---
+ drivers/power/supply/bq27xxx_battery.c     | 226 ++++++++++++++++++++-
+ drivers/power/supply/bq27xxx_battery_i2c.c |   9 +
+ include/linux/power/bq27xxx_battery.h      |   5 +
+ 3 files changed, 230 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/power/supply/bq27xxx_battery.c b/drivers/power/supply/bq27xxx_battery.c
+index b611094..dcaba0a 100644
+--- a/drivers/power/supply/bq27xxx_battery.c
++++ b/drivers/power/supply/bq27xxx_battery.c
+@@ -90,7 +90,19 @@
+ #define BQ27XXX_SOFT_RESET		0x42
+ #define BQ27XXX_RESET			0x41
+ 
+-#define BQ27XXX_RS			(20) /* Resistor sense mOhm */
++#define BQ34Z100_CTRL_STATUS		0x0000
++#define BQ34Z100_CTRL_STATUS_SS		BIT(13)
++#define BQ34Z100_UNSEAL_KEY1		0x0414
++#define BQ34Z100_UNSEAL_KEY2		0x3672
++#define BQ34Z100_REG_BLK_CTRL		0x61
++#define BQ34Z100_REG_DF_CLASS		0x3E
++#define BQ34Z100_REG_DF_BLOCK		0x3F
++#define BQ34Z100_REG_LED_COMM		0x44 /* Subclass 64 (0x40), Offset 4 */
++#define BQ34Z100_REG_BLK_CSUM		0x60
++#define BQ34Z100_DF_SUBCLASS_REGS	0x40
++#define BQ34Z100_LED_COMM_LED_ON	BIT(3)
++#define BQ34Z100_LED_HOLD_MS	4000
++
+ #define BQ27XXX_POWER_CONSTANT		(29200) /* 29.2 µV^2 * 1000 */
+ #define BQ27XXX_CURRENT_CONSTANT	(3570) /* 3.57 µV * 1000 */
+ 
+@@ -545,7 +557,7 @@ static u8
+ 		[BQ27XXX_REG_AE] = 0x24,
+ 		[BQ27XXX_REG_SOC] = 0x02,
+ 		[BQ27XXX_REG_DCAP] = 0x3c,
+-		[BQ27XXX_REG_AP] = 0x22,
++		[BQ27XXX_REG_AP] = 0x26,
+ 		BQ27XXX_DM_REG_ROWS,
+ 	},
+ 	bq78z100_regs[BQ27XXX_REG_MAX] = {
+@@ -1614,7 +1626,7 @@ static int bq27xxx_battery_read_charge(struct bq27xxx_device_info *di, u8 reg,
+ 	}
+ 
+ 	if (di->opts & BQ27XXX_O_ZERO)
+-		charge *= BQ27XXX_CURRENT_CONSTANT / BQ27XXX_RS;
++		charge *= BQ27XXX_CURRENT_CONSTANT / di->rs_val;
+ 	else
+ 		charge *= 1000;
+ 
+@@ -1679,7 +1691,7 @@ static int bq27xxx_battery_read_dcap(struct bq27xxx_device_info *di,
+ 	}
+ 
+ 	if (di->opts & BQ27XXX_O_ZERO)
+-		dcap = (dcap << 8) * BQ27XXX_CURRENT_CONSTANT / BQ27XXX_RS;
++		dcap = (dcap << 8) * BQ27XXX_CURRENT_CONSTANT / di->rs_val;
+ 	else
+ 		dcap *= 1000;
+ 
+@@ -1707,7 +1719,7 @@ static int bq27xxx_battery_read_energy(struct bq27xxx_device_info *di,
+ 	}
+ 
+ 	if (di->opts & BQ27XXX_O_ZERO)
+-		ae *= BQ27XXX_POWER_CONSTANT / BQ27XXX_RS;
++		ae *= BQ27XXX_POWER_CONSTANT / di->rs_val;
+ 	else
+ 		ae *= 1000;
+ 
+@@ -1902,7 +1914,7 @@ static int bq27xxx_battery_current_and_status(
+ 			curr = -curr;
+ 		}
+ 
+-		curr = curr * BQ27XXX_CURRENT_CONSTANT / BQ27XXX_RS;
++		curr = curr * BQ27XXX_CURRENT_CONSTANT / di->rs_val;
+ 	} else {
+ 		/* Other gauges return signed value */
+ 		curr = (int)((s16)curr) * 1000;
+@@ -1932,8 +1944,8 @@ static void bq27xxx_battery_update_unlocked(struct bq27xxx_device_info *di)
+ 	bool has_singe_flag = di->opts & BQ27XXX_O_ZERO;
+ 
+ 	cache.flags = bq27xxx_read(di, BQ27XXX_REG_FLAGS, has_singe_flag);
+-	if (di->chip == BQ27000 && (cache.flags & 0xff) == 0xff)
+-		cache.flags = -ENODEV; /* bq27000 hdq read error */
++	if ((cache.flags & 0xff) == 0xff)
++		cache.flags = -1; /* read error */
+ 	if (cache.flags >= 0) {
+ 		cache.capacity = bq27xxx_battery_read_soc(di);
+ 
+@@ -1996,7 +2008,7 @@ static int bq27xxx_battery_pwr_avg(struct bq27xxx_device_info *di,
+ 	}
+ 
+ 	if (di->opts & BQ27XXX_O_ZERO)
+-		val->intval = (power * BQ27XXX_POWER_CONSTANT) / BQ27XXX_RS;
++		val->intval = (power * BQ27XXX_POWER_CONSTANT) / di->rs_val;
+ 	else
+ 		/* Other gauges return a signed value in units of 10mW */
+ 		val->intval = (int)((s16)power) * 10000;
+@@ -2144,7 +2156,7 @@ static int bq27xxx_battery_get_property(struct power_supply *psy,
+ 	mutex_unlock(&di->lock);
+ 
+ 	if (psp != POWER_SUPPLY_PROP_PRESENT && di->cache.flags < 0)
+-		return di->cache.flags;
++		return -ENODEV;
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_STATUS:
+@@ -2237,6 +2249,193 @@ static void bq27xxx_external_power_changed(struct power_supply *psy)
+ 	mod_delayed_work(system_percpu_wq, &di->work, HZ / 2);
+ }
+ 
++static int bq34z100_ensure_unsealed(struct bq27xxx_device_info *di)
++{
++	int ret;
++
++	ret = bq27xxx_write(di, BQ27XXX_REG_CTRL, BQ34Z100_CTRL_STATUS, false);
++	if (ret < 0)
++		return ret;
++
++	usleep_range(2000, 3000);
++
++	ret = bq27xxx_read(di, BQ27XXX_REG_CTRL, false);
++	if (ret < 0)
++		return ret;
++
++	if (!(ret & BQ34Z100_CTRL_STATUS_SS))
++		return 0;
++
++	ret = bq27xxx_write(di, BQ27XXX_REG_CTRL, BQ34Z100_UNSEAL_KEY1, false);
++	if (ret < 0)
++		return ret;
++
++	usleep_range(2000, 3000);
++
++	ret = bq27xxx_write(di, BQ27XXX_REG_CTRL, BQ34Z100_UNSEAL_KEY2, false);
++	if (ret < 0)
++		return ret;
++
++	usleep_range(2000, 3000);
++	return 0;
++}
++
++static int bq34z100_set_led_on(struct bq27xxx_device_info *di, bool on)
++{
++	int ret, old_val, old_csum;
++	u8 new_val, new_csum;
++
++	ret = bq34z100_ensure_unsealed(di);
++	if (ret < 0)
++		return ret;
++
++	ret = di->bus.write(di, BQ34Z100_REG_BLK_CTRL, 0x00, true);
++	if (ret < 0)
++		return ret;
++	ret = di->bus.write(di, BQ34Z100_REG_DF_CLASS,
++			    BQ34Z100_DF_SUBCLASS_REGS, true);
++	if (ret < 0)
++		return ret;
++	ret = di->bus.write(di, BQ34Z100_REG_DF_BLOCK, 0x00, true);
++	if (ret < 0)
++		return ret;
++
++	usleep_range(2000, 3000);
++
++	old_val = di->bus.read(di, BQ34Z100_REG_LED_COMM, true);
++	if (old_val < 0)
++		return old_val;
++
++	old_csum = di->bus.read(di, BQ34Z100_REG_BLK_CSUM, true);
++	if (old_csum < 0)
++		return old_csum;
++
++	new_val = on ? (old_val | BQ34Z100_LED_COMM_LED_ON)
++		     : (old_val & ~BQ34Z100_LED_COMM_LED_ON);
++	if (new_val == old_val)
++		return 0;
++
++	ret = di->bus.write(di, BQ34Z100_REG_LED_COMM, new_val, true);
++	if (ret < 0)
++		return ret;
++
++	new_csum = 255 - ((255 - old_csum - old_val + new_val) & 0xFF);
++	ret = di->bus.write(di, BQ34Z100_REG_BLK_CSUM, new_csum, true);
++	if (ret < 0)
++		return ret;
++
++	msleep(100);
++	return 0;
++}
++
++static void bq34z100_led_off_work(struct work_struct *work)
++{
++	struct bq27xxx_device_info *di =
++		container_of(work, struct bq27xxx_device_info, led_work.work);
++
++	mutex_lock(&di->lock);
++	bq34z100_set_led_on(di, false);
++	mutex_unlock(&di->lock);
++}
++
++static ssize_t bq34z100_led_hold_ms_show(struct device *dev,
++					  struct device_attribute *attr,
++					  char *buf)
++{
++	struct power_supply *psy = to_power_supply(dev);
++	struct bq27xxx_device_info *di = power_supply_get_drvdata(psy);
++
++	return sysfs_emit(buf, "%u\n", READ_ONCE(di->led_hold_ms));
++}
++
++static ssize_t bq34z100_led_hold_ms_store(struct device *dev,
++					   struct device_attribute *attr,
++					   const char *buf, size_t count)
++{
++	struct power_supply *psy = to_power_supply(dev);
++	struct bq27xxx_device_info *di = power_supply_get_drvdata(psy);
++	unsigned int val;
++
++	if (kstrtouint(buf, 0, &val) < 0)
++		return -EINVAL;
++
++	WRITE_ONCE(di->led_hold_ms, val);
++	if (!val)
++		cancel_delayed_work_sync(&di->led_work);
++
++	return count;
++}
++static struct device_attribute dev_attr_bq34z100_led_hold_ms =
++	__ATTR(led_hold_ms, 0644, bq34z100_led_hold_ms_show,
++	       bq34z100_led_hold_ms_store);
++
++static ssize_t bq34z100_led_toggle_store(struct device *dev,
++					 struct device_attribute *attr,
++					 const char *buf, size_t count)
++{
++	struct power_supply *psy = to_power_supply(dev);
++	struct bq27xxx_device_info *di = power_supply_get_drvdata(psy);
++	unsigned int hold_ms;
++	bool state;
++	int ret;
++
++	if (kstrtobool(buf, &state) < 0)
++		return -EINVAL;
++
++	if (state) {
++		mutex_lock(&di->lock);
++		ret = bq34z100_set_led_on(di, true);
++		mutex_unlock(&di->lock);
++		if (ret < 0)
++			return ret;
++
++		hold_ms = READ_ONCE(di->led_hold_ms);
++		if (hold_ms > 0)
++			mod_delayed_work(system_dfl_wq, &di->led_work,
++					 msecs_to_jiffies(hold_ms));
++		else
++			cancel_delayed_work_sync(&di->led_work);
++	} else {
++		cancel_delayed_work_sync(&di->led_work);
++
++		mutex_lock(&di->lock);
++		ret = bq34z100_set_led_on(di, false);
++		mutex_unlock(&di->lock);
++		if (ret < 0)
++			return ret;
++	}
++
++	return count;
++}
++static struct device_attribute dev_attr_bq34z100_led_toggle =
++	__ATTR(led_toggle, 0200, NULL, bq34z100_led_toggle_store);
++
++static struct attribute *bq34z100_attrs[] = {
++	&dev_attr_bq34z100_led_toggle.attr,
++	&dev_attr_bq34z100_led_hold_ms.attr,
++	NULL,
++};
++
++static umode_t bq34z100_attr_is_visible(struct kobject *kobj,
++					struct attribute *attr, int index)
++{
++	struct device *dev = kobj_to_dev(kobj);
++	struct power_supply *psy = to_power_supply(dev);
++	struct bq27xxx_device_info *di = power_supply_get_drvdata(psy);
++
++	return (di->chip == BQ34Z100) ? attr->mode : 0;
++}
++
++static const struct attribute_group bq34z100_group = {
++	.attrs = bq34z100_attrs,
++	.is_visible = bq34z100_attr_is_visible,
++};
++
++static const struct attribute_group *bq34z100_groups[] = {
++	&bq34z100_group,
++	NULL,
++};
++
+ int bq27xxx_battery_setup(struct bq27xxx_device_info *di)
+ {
+ 	struct power_supply_desc *psy_desc;
+@@ -2244,6 +2443,7 @@ int bq27xxx_battery_setup(struct bq27xxx_device_info *di)
+ 		.fwnode = dev_fwnode(di->dev),
+ 		.drv_data = di,
+ 		.no_wakeup_source = true,
++		.attr_grp = bq34z100_groups,
+ 	};
+ 	int ret;
+ 
+@@ -2267,6 +2467,12 @@ int bq27xxx_battery_setup(struct bq27xxx_device_info *di)
+ 	psy_desc->get_property = bq27xxx_battery_get_property;
+ 	psy_desc->external_power_changed = bq27xxx_external_power_changed;
+ 
++	di->led_hold_ms = BQ34Z100_LED_HOLD_MS;
++	ret = devm_delayed_work_autocancel(di->dev, &di->led_work,
++					   bq34z100_led_off_work);
++	if (ret)
++		return ret;
++
+ 	/* Cancel the poll work after the power_supply is unregistered. */
+ 	ret = devm_delayed_work_autocancel(di->dev, &di->work,
+ 					   bq27xxx_battery_poll);
+diff --git a/drivers/power/supply/bq27xxx_battery_i2c.c b/drivers/power/supply/bq27xxx_battery_i2c.c
+index bd1d5d0..bc5d7a1 100644
+--- a/drivers/power/supply/bq27xxx_battery_i2c.c
++++ b/drivers/power/supply/bq27xxx_battery_i2c.c
+@@ -182,6 +182,15 @@ static int bq27xxx_battery_i2c_probe(struct i2c_client *client)
+ 	di->dev = &client->dev;
+ 	di->chip = id->driver_data;
+ 	di->name = name;
++	di->rs_val = BQ27XXX_RS;
++
++	ret = device_property_read_u32(&client->dev, "resistor-sense",
++				&di->rs_val);
++	if (ret < 0) {
++		dev_warn(&client->dev,
++			"Use default resistor sense of %d mOhm\n",
++			BQ27XXX_RS);
++	}
+ 
+ 	di->bus.read = bq27xxx_battery_i2c_read;
+ 	di->bus.write = bq27xxx_battery_i2c_write;
+diff --git a/include/linux/power/bq27xxx_battery.h b/include/linux/power/bq27xxx_battery.h
+index 731ea83..c318e39 100644
+--- a/include/linux/power/bq27xxx_battery.h
++++ b/include/linux/power/bq27xxx_battery.h
+@@ -4,6 +4,8 @@
+ 
+ #include <linux/power_supply.h>
+ 
++#define BQ27XXX_RS	(20)	/* Resistor sense, mOhm */
++
+ enum bq27xxx_chip {
+ 	BQ27000 = 1, /* bq27000, bq27200 */
+ 	BQ27010, /* bq27010, bq27210 */
+@@ -72,7 +74,10 @@ struct bq27xxx_device_info {
+ 	struct power_supply *bat;
+ 	struct list_head list;
+ 	struct mutex lock;
++	struct delayed_work led_work;
++	unsigned int led_hold_ms;
+ 	u8 *regs;
++	u32 rs_val;	/* Resistor sense, mOhm */
+ };
+ 
+ void bq27xxx_battery_update(struct bq27xxx_device_info *di);
+-- 
+2.53.0
+

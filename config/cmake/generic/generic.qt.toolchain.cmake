@@ -43,4 +43,4 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
 
 
 # this is required for configure to compile the test code
-link_libraries(-lGLESv2 -lEGL -lgbm -lexpat -ldrm -lgallium-${MESA_VERSION} -lz -lzstd -llz4 -lglib-2.0 -lgthread-2.0 -lpng16 -lharfbuzz -lfreetype -lfontconfig -ldbus-1 -lfftw3 -lasound -L${TARGET_SYSROOT}/usr/lib)
+link_libraries(-lGLESv2 -lEGL -lgbm -lexpat -ldrm -lgallium-${MESA_VERSION} -lz -lzstd -llz4 -lglib-2.0 -lgthread-2.0 -lpng16 -lharfbuzz -lfreetype -lfontconfig -ldbus-1 -lfftw3f -lfftw3 -lasound -L${TARGET_SYSROOT}/usr/lib)

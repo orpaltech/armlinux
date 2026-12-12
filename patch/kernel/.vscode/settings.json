@@ -1,0 +1,42 @@
+{
+  "explorer.compactFolders": false,
+  "explorer.sortOrder": "foldersNestsFiles",
+  "workbench.tree.indent": 16,
+  "workbench.tree.renderIndentGuides": "always",
+  "explorer.decorations.colors": false,
+  "explorer.decorations.badges": false,
+  "git.decorations.enabled": false,
+  "git.openRepositoryInParentFolders": "never",
+  "files.exclude": {
+    ".vscode": true,
+    "stable": true,
+    "mainline": true,
+    "next": true,
+    "*/stable": true,
+    "*/mainline": true,
+    "*/next": true,
+    "**/*-patch/[!0-9Ccp]*": true,
+    "**/*-patch/C[!H]*": true,
+    "**/*-patch/c[!o]*": true,
+    "**/*-patch/p[!a]*": true
+  },
+  "search.exclude": {
+    "stable": true,
+    "mainline": true,
+    "next": true,
+    "*/stable": true,
+    "*/mainline": true,
+    "*/next": true,
+    "**/*-patch/[!0-9Ccp]*": true,
+    "**/*-patch/C[!H]*": true,
+    "**/*-patch/c[!o]*": true,
+    "**/*-patch/p[!a]*": true
+  },
+  "files.readonlyInclude": {
+    "**/*-patch/drivers/**": true,
+    "**/*-patch/include/**": true,
+    "**/*-patch/arch/**": true,
+    "**/*-patch/sound/**": true,
+    "**/*-patch/scripts/**": true
+  }
+}

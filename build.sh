@@ -12,7 +12,7 @@
 # as published by the Free Software Foundation; either version 2
 # of the License, or (at your option) any later version.
 #
-# Copyright (C) 2013-2024 ORPAL Technology, Inc.
+# Copyright (C) 2013-2025 ORPAL Technology, Inc.
 #
 ########################################################################
 
@@ -55,12 +55,15 @@ set -x
 
 . ${ARMLINUX_CONF}
 
+. ${LIBDIR}/git-utils.sh
+
 if [ -f ${BASEDIR}/wlan ] ; then
 . ${BASEDIR}/wlan
 fi
 
-if [ -z "${PROD_BUILD}" ] ; then
-  PROD_BUILD=$(( $(date +%s) / 3600 - 474709 ))
+if [ -z "${PRODUCT_BUILD}" ] ; then
+  PRODUCT_BUILD=$(date +"%Y%m")
+#PRODUCT_BUILD=$(( $(date +%s) / 3600 - 474709 ))
 fi
 PRODUCT_FULL_VER=${PRODUCT_VERSION}-${PRODUCT_BUILD}
 # aliases
@@ -76,11 +79,11 @@ set +x
 if [ -z "${BOARD}" ] ; then
 . ${LIBDIR}/ui/board-select.sh
 elif [ -n "${BOARDS_SUPPORTED}" ] && [[ ! ${BOARDS_SUPPORTED} =~ (^|,)${BOARD}(,|$) ]] ; then
-  echo "error: board not supported by configuration!"
+  echo "ERROR: board not supported by configuration!" >&2
   exit 1
 fi
 if [ -z "${BOARD}" ] ; then
-  echo "error: board must be specified!"
+  echo "ERROR: board must be specified!" >&2
   exit 1
 fi
 BOARD_CONF="${LIBDIR}/boards/${CONFIG}/${BOARD}.conf"
@@ -90,7 +93,7 @@ fi
 if [ -f ${BOARD_CONF} ] ; then
 . ${BOARD_CONF}
 else
-  echo "error: Board ${BOARD} is not supported!"
+  echo "ERROR: Board ${BOARD} is not supported!" >&2
   exit 1
 fi
 
@@ -99,7 +102,7 @@ if [ -z "${BOOTLOADER}" ] ; then
 . $LIBDIR/ui/bootload-select.sh
 fi
 if [[ ! ${BOOTLOAD_OPTIONS[@]} =~ $BOOTLOADER ]] ; then
-  echo "error: unknown bootloader '${BOOTLOADER}'"
+  echo "ERROR: unknown bootloader '${BOOTLOADER}'" >&2
   exit 1
 fi
 
@@ -109,7 +112,7 @@ if [ -z "${ROOTFS}" ] ; then
 . $LIBDIR/ui/rootfs-select.sh
 fi
 if [[ ! ${ROOTFS_OPTIONS[@]} =~ $ROOTFS ]] ; then
-  echo "error: unknown rootfs '${ROOTFS}'"
+  echo "ERROR: unknown rootfs '${ROOTFS}'" >&2
   exit 1
 fi
 
@@ -131,7 +134,7 @@ if [ "${ROOTFS}" = debian ] ; then
   fi
 
   if [[ ! ${DEBIAN_OPTIONS[@]} =~ $DEBIAN_RELEASE ]] ; then
-    echo "error: unknown debian release '${DEBIAN_RELEASE}'"
+    echo "ERROR: unknown debian release '${DEBIAN_RELEASE}'" >&2
     exit 1
   fi
 else
@@ -142,13 +145,14 @@ fi
 GIT_MIRROR_ROOT=${GIT_MIRROR_ROOT:=""}
 
 # clean options
-[[ "${BOOTLOADER}" = uboot ]] && CLEAN_OPTIONS="uboot ${CLEAN_OPTIONS}"
-[[ "${ENABLE_MESA}" = yes ]] && CLEAN_OPTIONS="${CLEAN_OPTIONS} mesa"
-[[ "${ENABLE_QT}" = yes ]] && CLEAN_OPTIONS="${CLEAN_OPTIONS} qt"
-[[ "${ENABLE_BTH}" = yes ]] && CLEAN_OPTIONS="${CLEAN_OPTIONS} bluetooth"
-[[ "${ENABLE_SOUND}" = yes ]] && CLEAN_OPTIONS="${CLEAN_OPTIONS} sound"
-[[ "${ENABLE_SDR}" = yes ]] && CLEAN_OPTIONS="${CLEAN_OPTIONS} sdr"
-if [ -z "${CLEAN}" ] ; then
+if [ "${BOOTLOADER}" = uboot ]; then CLEAN_OPTIONS="uboot ${CLEAN_OPTIONS}"; fi
+if is_true "${ENABLE_MESA}"; then CLEAN_OPTIONS="${CLEAN_OPTIONS} mesa"; fi
+if is_true "${ENABLE_QT}"; then CLEAN_OPTIONS="${CLEAN_OPTIONS} qt"; fi
+if is_true "${ENABLE_BTH}"; then CLEAN_OPTIONS="${CLEAN_OPTIONS} bluetooth"; fi
+if is_true "${ENABLE_SOUND}"; then CLEAN_OPTIONS="${CLEAN_OPTIONS} sound"; fi
+if is_true "${ENABLE_VIDEO}"; then CLEAN_OPTIONS="${CLEAN_OPTIONS} video"; fi
+if is_true "${ENABLE_SDR}"; then CLEAN_OPTIONS="${CLEAN_OPTIONS} sdr"; fi
+if [ -z "${CLEAN}" ]; then
 . $LIBDIR/ui/clean-options.sh
 fi
 
@@ -164,22 +168,22 @@ DEST_BLOCK_DEV=${DEST_BLOCK_DEV:="/dev/mmcblk0"}
 
 # check image destination
 if ! [[ ${DEST_MEDIA} =~ ^(img|dev)$ ]] ; then
-  echo "error: DEST_MEDIA has unsupported value '${DEST_MEDIA}'!"
+  echo "ERROR: DEST_MEDIA has unsupported value '${DEST_MEDIA}'!" >&2
   exit 1
 fi
 if [ "${DEST_MEDIA}" = dev ] && [ -z "${DEST_BLOCK_DEV}" ] ; then
-  echo "error: DEST_BLOCK_DEV must be specified!"
+  echo "ERROR: DEST_BLOCK_DEV must be specified!" >&2
   exit 1
 fi
 if ! [[ ${DEST_DEV_TYPE} =~ ^(mmc|nvme)$ ]] ; then
-  echo "error: DEST_DEV_TYPE has unsupported value '${DEST_DEV_TYPE}'!"
+  echo "ERROR: DEST_DEV_TYPE has unsupported value '${DEST_DEV_TYPE}'!" >&2
   exit 1
 fi
 
 #------------------------------------------------------------------------------
 
 if [ ! -f ${LIBDIR}/toolchains.sh ] ; then
-  echo "error: configuration script not found for toolchains"
+  echo "ERROR: configuration script not found for toolchains" >&2
   exit 1
 fi
 . ${LIBDIR}/toolchains.sh
@@ -190,12 +194,12 @@ get_toolchains
 set_cross_compile
 
 if [ ! -f "${CROSS_COMPILE}gcc" ] ; then
-  echo "error: toolchain not found [${CROSS_COMPILE}] !"
+  echo "ERROR: toolchain not found [${CROSS_COMPILE}] !" >&2
   exit 1
 fi
 
 if [ ! -f ${LIBDIR}/meson-build.sh ] ; then
-  echo "error: configuration script not found for meson build"
+  echo "ERROR: configuration script not found for meson build" >&2
   exit 1
 fi
 . ${LIBDIR}/meson-build.sh
@@ -204,7 +208,7 @@ fi
 
 if [ -z "${UBOOT_REPO_TAG}" ] ; then
   UBOOT_REPO_TAG="v${UBOOT_RELEASE}"
-elif [ "${UBOOT_REPO_BRANCH}" = no ] ; then
+elif is_false "${UBOOT_REPO_TAG}" ; then
   UBOOT_REPO_TAG=
 fi
 [ -z "${UBOOT_REPO_BRANCH}" ] && UBOOT_REPO_BRANCH="master"
@@ -212,7 +216,7 @@ fi
 KERNEL_RELEASE="v${KERNEL_VER_MAJOR}.${KERNEL_VER_MINOR}"
 if [ -z "${KERNEL_REPO_TAG}" ] ; then
   KERNEL_REPO_TAG="${KERNEL_RELEASE}${KERNEL_VER_BUILD}"
-elif [ "${KERNEL_REPO_TAG}" = no ] ; then
+elif is_false "${KERNEL_REPO_TAG}" ; then
   KERNEL_REPO_TAG=
 fi
 [ -z "${KERNEL_REPO_BRANCH}" ] && KERNEL_REPO_BRANCH="master"
@@ -243,18 +247,25 @@ DATETIME_BEGIN=$(date '+%d/%m/%Y %H:%M:%S')
 
 # start build sequence
 update_firmware
+[ $? -eq 0 ] || exit 1
 
 update_bootloader
+[ $? -eq 0 ] || exit 1
 patch_bootloader
+[ $? -eq 0 ] || exit 1
 
 update_kernel
+[ $? -eq 0 ] || exit 1
 patch_kernel
-
+[ $? -eq 0 ] || exit 1
 
 # build u-boot, kernel, firmware
 compile_firmware
+[ $? -eq 0 ] || exit 1
 compile_bootloader
+[ $? -eq 0 ] || exit 1
 compile_kernel
+[ $? -eq 0 ] || exit 1
 
 if is_true "${STOP_ON_KERNEL}"; then
   echo "=================================================================================="
@@ -278,7 +289,7 @@ DEST_KERNEL_SPEC="${KERNEL_REPO_NAME}_${KERNEL_VERSION}"
 if [ -f ${LIBDIR}/create-image-${ROOTFS}.sh ] ; then
 . ${LIBDIR}/create-image-${ROOTFS}.sh
 else
-  echo "error: image creation script not found for ${ROOTFS} rootfs!"
+  echo "ERROR: image creation script not found for ${ROOTFS} rootfs!" >&2
   exit 1
 fi
 . ${LIBDIR}/write-image.sh

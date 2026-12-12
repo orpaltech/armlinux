@@ -1,18 +1,16 @@
 STRACE_REPO_URL="https://github.com/strace/strace.git"
-STRACE_VERSION=6.17
+STRACE_VERSION=7.3
 STRACE_BRANCH=master
 STRACE_TAG="v${STRACE_VERSION}"
 STRACE_SRC_DIR=${EXTRADIR}/strace
 STRACE_BUILD_DIR=${STRACE_SRC_DIR}/${BB_BUILD_OUT}
 STRACE_REBUILD=yes
 
-strace_install()
-{
+strace_install() {
     local PKG_NAME=${1:-"strace"}
 
     # build strace
-    local PKG_FORCE_CLEAN="${STRACE_REBUILD}"
-
+    PKG_FORCE_CLEAN="${STRACE_REBUILD}" \
     update_src_pkg "${PKG_NAME}" \
                     $STRACE_VERSION \
                     $STRACE_SRC_DIR \
@@ -20,7 +18,7 @@ strace_install()
                     $STRACE_BRANCH \
                     $STRACE_TAG
 
-    if [ "${STRACE_REBUILD}" = yes ] ; then
+    if is_true "${STRACE_REBUILD}" ; then
         rm -rf ${STRACE_BUILD_DIR}
     fi
 

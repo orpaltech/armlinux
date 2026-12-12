@@ -1,14 +1,13 @@
 HARFBUZZ_REPO_URL="https://github.com/harfbuzz/harfbuzz.git"
-HARFBUZZ_VERSION=12.1.0
 HARFBUZZ_BRANCH=main
+HARFBUZZ_VERSION=15.2.0
 HARFBUZZ_TAG="${HARFBUZZ_VERSION}"
 HARFBUZZ_SRC_DIR=${EXTRADIR}/harfbuzz
 HARFBUZZ_BUILD_DIR=${HARFBUZZ_SRC_DIR}/${BB_BUILD_OUT}
 HARFBUZZ_REBUILD=yes
 
 
-harfbuzz_install()
-{
+harfbuzz_install() {
     local PKG_NAME=${1:-"harfbuzz"}
 
     # build harfbuzz
@@ -20,7 +19,7 @@ harfbuzz_install()
                     $HARFBUZZ_BRANCH \
                     $HARFBUZZ_TAG
 
-    if [ "${HARFBUZZ_REBUILD}" = yes ] ; then
+    if is_true "${HARFBUZZ_REBUILD}" ; then
         rm -rf ${HARFBUZZ_BUILD_DIR}
     fi
 
@@ -35,6 +34,7 @@ harfbuzz_install()
                 --cross-file="${HARFBUZZ_BUILD_DIR}/${MESON_CROSSFILE}" \
                 --prefix=/usr \
                 --errorlogs \
+		-Dcairo=disabled \
                 -Dtests=disabled \
 		-Ddocs=disabled -Ddoc_tests=false
     [ $? -eq 0 ] || exit $?

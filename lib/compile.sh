@@ -13,18 +13,25 @@
 # as published by the Free Software Foundation; either version 2
 # of the License, or (at your option) any later version.
 #
-# Copyright (C) 2013-2025 ORPAL Technology, Inc.
+# Copyright (C) 2013-2026 ORPAL Technology, Inc.
 #
 ########################################################################
 
-
-# Use only half of availables CPUs
-NUM_CPU_CORES=$((CPUINFO_NUM_CORES / 2))
-
-[[ "${KERNEL_VERBOSE}" = yes ]] && KERNEL_V_OPTION="V=1"
+case "${KERNEL_VERBOSE}" in
+  1|2|12)
+    KERNEL_V_OPTION="V=${KERNEL_VERBOSE}"
+    ;;
+  *)
+    if is_true "${KERNEL_VERBOSE}"; then
+      KERNEL_V_OPTION="V=2"
+    else
+      KERNEL_V_OPTION=""
+    fi
+    ;;
+esac
 
 if [ "${ROOTFS}" = debian ]; then
-  [[ -z "${KERNEL_MAKE_DEB_PKG}" ]] && KERNEL_MAKE_DEB_PKG=yes
+  [[ -z "${KERNEL_MAKE_DEB_PKG}" ]] && KERNEL_MAKE_DEB_PKG=y
   [[ -z "${KERNEL_DEB_COMPRESS}" ]] && KERNEL_DEB_COMPRESS=none
 fi
 
@@ -35,14 +42,14 @@ COMPILE_SCRIPT="${LIBDIR}/compile-${SOC_FAMILY}.sh"
 if [ -f "${COMPILE_SCRIPT}" ] ; then
 . $COMPILE_SCRIPT
 else
-  echo "error: compile script not found for ${SOC_FAMILY}!"
+  echo "error: compile script not found for ${SOC_FAMILY}!" >&2
   exit 1
 fi
 
 #-----------------------------------------------------------------------
 
-compile_bootloader()
-{
+compile_bootloader() {
+
     if [ "${BOOTLOADER}" = uboot ] ; then
         display_alert "Make u-boot" "${UBOOT_REPO_TAG:=\"${UBOOT_REPO_BRANCH}\"}" "info"
 
@@ -73,7 +80,7 @@ compile_bootloader()
 	[ $? -eq 0 ] || exit $?;
 
 
-        chrt -i 0 make -j${NUM_CPU_CORES}
+        chrt -i 0 make -j${HOST_CPU_CORES}
 	[ $? -eq 0 ] || exit $?;
 
 	# Concatenate u-boot outputs for sunxi boards with ATF
@@ -82,8 +89,7 @@ compile_bootloader()
 		echo "Created binary ${UBOOT_SOURCE_DIR}/u-boot-sunxi-with-spl.bin"
 	fi
 
-	echo "Create U-Boot deb package..."
-
+#	echo "Create U-Boot deb package..."
 	# create directory structure for the .deb package
 #	UBOOT_DEB_PKG_VER="${UBOOT_RELEASE}-${UBOOT_ARCH}"
 #	UBOOT_NAME="${UBOOT_REPO_NAME}-${UBOOT_DEB_PKG_VER}-${VERSION}"
@@ -99,14 +105,14 @@ compile_bootloader()
 	# TODO: create u-boot deb package
 	#
 
-	echo "[To be]Done."
+	echo "Done."
     fi
 }
 
 #-----------------------------------------------------------------------
 
-compile_kernel()
-{
+compile_kernel() {
+
 	display_alert "Make kernel" "${KERNEL_REPO_NAME} | ${KERNEL_REPO_TAG:=${KERNEL_REPO_BRANCH}}" "info"
 
 	display_alert "Selected toolchain:" "${KERNEL_CROSS_COMPILE}" "ext"
@@ -132,25 +138,24 @@ compile_kernel()
 
 	if [ -f ${USER_CONFIG} ] ; then
 		echo "Selected user-provided config file: ${USER_CONFIG}"
-		cp ${USER_CONFIG} "${KERNEL_SOURCE_DIR}/.config"
+		cp "${USER_CONFIG}" "${KERNEL_SOURCE_DIR}/.config"
 		make olddefconfig
         else
 		make ${KERNEL_BUILD_CONFIG}
 	fi
 	[ $? -eq 0 ] || exit $?;
 
-	chrt -i 0 make -j${NUM_CPU_CORES} \
+	chrt -i 0 make -j${HOST_CPU_CORES} \
 		${KERNEL_V_OPTION}
 	[ $? -eq 0 ] || exit $?;
 
 
 	# read kernel release version
-#	KERNEL_VERSION=$(make kernelversion)
 	KERNEL_VERSION=$(cat "${KERNEL_SOURCE_DIR}/include/config/kernel.release")
 	KERNEL_DEB_PKG_VER="${PRODUCT_VERSION}-${CONFIG}-${KERNEL_VERSION}-${KERNEL_REPO_NAME}"
 
 	# find out kernel image name
-	if [ "${KERNEL_IMAGE_COMPRESSED}" = yes ] ; then
+	if is_true "${KERNEL_IMAGE_COMPRESSED}"; then
 		if [ "${KERNEL_ARCH}" = arm64 ] ; then
 			KERNEL_IMAGE_FILE="Image.gz"
 		else
@@ -160,7 +165,7 @@ compile_kernel()
 		KERNEL_IMAGE_FILE="Image"
 	fi
 
-	if [ "${KERNEL_MAKE_DEB_PKG}" = yes ] ; then
+	if is_true "${KERNEL_MAKE_DEB_PKG}"; then
 		echo "Create Kernel DEB-packages..."
 
 		export KDEB_SOURCENAME="linux-${KERNEL_REPO_NAME}"
@@ -171,8 +176,7 @@ compile_kernel()
 		export DEBEMAIL=${MAINTAINER_EMAIL}
 		export DPKG_FLAGS="-d -nc"
 
-
-		chrt -i 0 make -j${NUM_CPU_CORES} bindeb-pkg
+		chrt -i 0 make bindeb-pkg
 		[ $? -eq 0 ] || exit $?;
 
 		rsync --remove-source-files -rq ../*.deb "${OUTPUTDIR}/debs/"

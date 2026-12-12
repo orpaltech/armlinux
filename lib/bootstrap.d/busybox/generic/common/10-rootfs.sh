@@ -2,11 +2,11 @@
 # Prepare root file system
 #
 
-BUSYBOX_REPO_URL="https://git.busybox.net/busybox"
+BUSYBOX_REPO_URL="git://busybox.net/busybox.git"
+#"https://git.busybox.net/busybox/"
 BUSYBOX_VERSION=1.38
 BUSYBOX_BRANCH=master
-BUSYBOX_TAG=
-#1_37_0
+BUSYBOX_TAG=1_38_0
 BUSYBOX_SRC_DIR=${EXTRADIR}/busybox
 BUSYBOX_BUILD_DIR=${BUSYBOX_SRC_DIR}/${BB_BUILD_OUT}
 BUSYBOX_FORCE_REBUILD=yes
@@ -18,7 +18,7 @@ BB_SHDOWN_DST_DIR=/app/shutdown-1.0/script
 
 
 GLIBC_REPO_URL="https://sourceware.org/git/glibc.git"
-GLIBC_VERSION=2.42
+GLIBC_VERSION=2.44
 GLIBC_BRANCH="release/${GLIBC_VERSION}/master"
 GLIBC_TAG=
 GLIBC_PREFIX=
@@ -35,8 +35,7 @@ SOURCE_DIR=$(dirname $(realpath ${BASH_SOURCE[0]}))
 # ############ helper functions ##############
 #
 
-busybox_install()
-{
+busybox_install() {
     # build busybox
     PKG_FORCE_CLEAN="${BUSYBOX_FORCE_REBUILD}" \
     PKG_FORCE_UPDATE="${BUSYBOX_FORCE_UPDATE}" \
@@ -47,31 +46,14 @@ busybox_install()
 		$BUSYBOX_BRANCH \
 		$BUSYBOX_TAG
 
-#    mkdir -p ${BUSYBOX_BASE_DIR}
-
-#    if [ ! -d ${BUSYBOX_SRC_DIR} ] || [ "${BUSYBOX_FORCE_UPDATE}" = yes ] ; then
-#        echo "Download BusyBox ..."
-
-#        rm -rf ${BUSYBOX_SRC_DIR}
-#        mkdir -p ${BUSYBOX_SRC_DIR}
-
-#        local tar_path="${BUSYBOX_BASE_DIR}/${BUSYBOX_TAR_FILE}"
-#        [ ! -f ${tar_path} ] && wget -O ${tar_path} ${BUSYBOX_TAR_URL}
-#        tar -xvf ${tar_path} --strip-components=1 -C ${BUSYBOX_SRC_DIR}
-#        rm -f ${tar_path}
-
-#        echo "Done."
-#    fi
-
-
-    if [ "${BUSYBOX_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${BUSYBOX_FORCE_REBUILD}" ; then
 	rm -rf ${BUSYBOX_BUILD_DIR}
     fi
 
     export ARCH=${KERNEL_ARCH}
     export CROSS_COMPILE="${BB_CROSS_COMPILE}"
 
-    if [ "${BUSYBOX_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${BUSYBOX_FORCE_REBUILD}" ; then
 	cd ${BUSYBOX_SRC_DIR}
 	make mrproper
     fi
@@ -100,12 +82,12 @@ busybox_install()
 
     echo "${SOURCE_NAME}: Install BusyBox to ${R} ..."
 
-    make  install CONFIG_PREFIX=${R}
+    make install CROSS_COMPILE="${CROSS_COMPILE}" ARCH="${ARCH}" CONFIG_PREFIX="${R}"
     [ $? -eq 0 ] || exit $?;
 
     echo "${SOURCE_NAME}: Done."
 
-    if [ "${BB_SHUTDOWN_SCRIPT}" = yes ] ; then
+    if is_true "${BB_SHUTDOWN_SCRIPT}" ; then
 	echo "${SOURCE_NAME}: Make shutdown script ..."
 	cd ${SHUTDOWN_SRC_DIR}
 	${BB_GCC} -Wall -Os -o hardshutdown hardshutdown.c
@@ -116,8 +98,7 @@ busybox_install()
     unset ARCH	CROSS_COMPILE
 }
 
-glibc_install()
-{
+glibc_install() {
     # build GLIBC
     PKG_FORCE_CLEAN="${GLIBC_FORCE_REBUILD}" \
     PKG_FORCE_UPDATE="${GLIBC_FORCE_UPDATE}" \
@@ -133,7 +114,7 @@ glibc_install()
 	exit 1
     fi
 
-    if [ "${GLIBC_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${GLIBC_FORCE_REBUILD}" ; then
 	rm -rf ${GLIBC_BUILD_DIR}
     fi
     mkdir -p ${GLIBC_BUILD_DIR}
@@ -163,7 +144,7 @@ glibc_install()
     make  install install_root=${R}
     [ $? -eq 0 ] || exit $?
 
-    if [ "${GLIBC_INSTALL_LOCALES}" = yes ] ; then
+    if is_true "${GLIBC_INSTALL_LOCALES}" ; then
 	# if you need ALL the locales
 	make  localedata/install-locales install_root=${R}
 	[ $? -eq 0 ] || exit $?
@@ -177,14 +158,13 @@ glibc_install()
     echo "${SOURCE_NAME}: Done."
 }
 
-meson_cross_init()
-{
+meson_cross_init() {
     local CROSS_FILE=$1
     cat <<-EOF > ${CROSS_FILE}
 # Meson cross-file
 [constants]
 compile_flags = [ '-I${R}/usr/include' ]
-linker_flags = [ '-L${R}/usr/lib' ]
+linker_flags = [ '-L${R}/usr/lib', '-Wl,-rpath-link=${R}/usr/lib' ]
 
 [binaries]
 c = '${BB_GCC}'
@@ -291,7 +271,7 @@ for pkg_script in ${SOURCE_DIR}/packages/{1..8}{0..9}-*.sh; do
 done
 
 
-# Gather mandatory details about rootfs
+# Collect mandatory details about rootfs
     cat <<-EOF > ${BB_TAR_DIR}/${ROOTFS_TAR}.txt~
 busybox="${BUSYBOX_VERSION}"
 libc="${BB_LIBC_FULL}"
@@ -342,7 +322,7 @@ if [ ! -f ${BB_TAR_DIR}/${ROOTFS_TAR}.tar.gz ] ; then
     echo "${SOURCE_NAME}: Done."
 
 
-    if [ "${BB_SHDOWN_SCRIPT}" = yes ] ; then
+    if is_true "${BB_SHDOWN_SCRIPT}" ; then
 	echo "${SOURCE_NAME}: Install shutdown script ..."
 
 	# install shutdown script files
@@ -386,7 +366,7 @@ if [ ! -f ${BB_TAR_DIR}/${ROOTFS_TAR}.tar.gz ] ; then
     for pkg_name in "${ROOTFS_PKGS[@]}"
     do
 	pkg_install="${pkg_name}_install"
-	$pkg_install "${pkg_name}"
+	"$pkg_install" "${pkg_name}" || exit $?
     done
 
     echo "${SOURCE_NAME}: All mandatory packages installed."
@@ -411,6 +391,7 @@ else
     install_readonly ${FILES_DIR}/etc/shadow  ${ETC_DIR}/
 
 fi
+
 echo "${SOURCE_NAME}: Done."
 
 echo "${SOURCE_NAME}: Do essential rootfs configuration ..."

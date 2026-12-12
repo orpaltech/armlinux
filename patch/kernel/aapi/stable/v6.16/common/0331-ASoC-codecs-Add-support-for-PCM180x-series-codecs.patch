@@ -1,24 +1,24 @@
-From a2e957bfb54334eba77c40c425f204851d457300 Mon Sep 17 00:00:00 2001
+From c52c867b3964a358b4fe71fde68ba8fca17c042d Mon Sep 17 00:00:00 2001
 From: Sergey Suloev <sergey.suloev@gmail.com>
-Date: Tue, 4 Nov 2025 21:10:57 +0300
+Date: Sun, 25 Oct 2026 19:52:59 +0300
 Subject: [PATCH] ASoC: codecs: Add support for PCM180x-series codecs
 
 ---
  sound/soc/codecs/Kconfig         |  10 +
  sound/soc/codecs/Makefile        |   4 +-
- sound/soc/codecs/orpal-pcm180x.c | 320 +++++++++++++++++++++++++++++++
- 3 files changed, 333 insertions(+), 1 deletion(-)
- create mode 100644 sound/soc/codecs/orpal-pcm180x.c
+ sound/soc/codecs/pcm180x-orpal.c | 363 +++++++++++++++++++++++++++++++
+ 3 files changed, 376 insertions(+), 1 deletion(-)
+ create mode 100644 sound/soc/codecs/pcm180x-orpal.c
 
 diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
-index 126f897..bb3b8f7 100644
+index 126f897..ef88f83 100644
 --- a/sound/soc/codecs/Kconfig
 +++ b/sound/soc/codecs/Kconfig
 @@ -180,6 +180,7 @@ config SND_SOC_ALL_CODECS
  	imply SND_SOC_PCM1789_I2C
  	imply SND_SOC_PCM179X_I2C
  	imply SND_SOC_PCM179X_SPI
-+	imply SND_SOC_ORPAL_PCM180X
++	imply SND_SOC_PCM180X_ORPAL
  	imply SND_SOC_PCM186X_I2C
  	imply SND_SOC_PCM186X_SPI
  	imply SND_SOC_PCM3008
@@ -26,7 +26,7 @@ index 126f897..bb3b8f7 100644
  	  Enable support for Texas Instruments PCM179x CODEC.
  	  Select this if your PCM179x is connected via an SPI bus.
  
-+config SND_SOC_ORPAL_PCM180X
++config SND_SOC_PCM180X_ORPAL
 +	tristate "Texas Instruments PCM180X-series ADC by ORPALTECH"
 +	depends on REGULATOR
 +	help
@@ -39,14 +39,14 @@ index 126f897..bb3b8f7 100644
  	tristate
  
 diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
-index 6d7aa10..c2b5fe6 100644
+index 6d7aa10..fc53c56 100644
 --- a/sound/soc/codecs/Makefile
 +++ b/sound/soc/codecs/Makefile
 @@ -206,6 +206,7 @@ snd-soc-pcm1789-i2c-y := pcm1789-i2c.o
  snd-soc-pcm179x-codec-y := pcm179x.o
  snd-soc-pcm179x-i2c-y := pcm179x-i2c.o
  snd-soc-pcm179x-spi-y := pcm179x-spi.o
-+snd-soc-orpal-pcm180x-y := orpal-pcm180x.o
++snd-soc-pcm180x-orpal-y := pcm180x-orpal.o
  snd-soc-pcm186x-y := pcm186x.o
  snd-soc-pcm186x-i2c-y := pcm186x-i2c.o
  snd-soc-pcm186x-spi-y := pcm186x-spi.o
@@ -54,7 +54,7 @@ index 6d7aa10..c2b5fe6 100644
  obj-$(CONFIG_SND_SOC_PCM1789)	+= snd-soc-pcm1789-codec.o
  obj-$(CONFIG_SND_SOC_PCM179X_I2C)	+= snd-soc-pcm179x-i2c.o
  obj-$(CONFIG_SND_SOC_PCM179X_SPI)	+= snd-soc-pcm179x-spi.o
-+obj-$(CONFIG_SND_SOC_ORPAL_PCM180X)	+= snd-soc-orpal-pcm180x.o
++obj-$(CONFIG_SND_SOC_PCM180X_ORPAL)	+= snd-soc-pcm180x-orpal.o
  obj-$(CONFIG_SND_SOC_PCM186X)	+= snd-soc-pcm186x.o
  obj-$(CONFIG_SND_SOC_PCM186X_I2C)	+= snd-soc-pcm186x-i2c.o
  obj-$(CONFIG_SND_SOC_PCM186X_SPI)	+= snd-soc-pcm186x-spi.o
@@ -65,12 +65,12 @@ index 6d7aa10..c2b5fe6 100644
 -obj-$(CONFIG_SND_SOC_SIMPLE_MUX)	+= snd-soc-simple-mux.o
 \ No newline at end of file
 +obj-$(CONFIG_SND_SOC_SIMPLE_MUX)	+= snd-soc-simple-mux.o
-diff --git a/sound/soc/codecs/orpal-pcm180x.c b/sound/soc/codecs/orpal-pcm180x.c
+diff --git a/sound/soc/codecs/pcm180x-orpal.c b/sound/soc/codecs/pcm180x-orpal.c
 new file mode 100644
-index 0000000..f6d37c4
+index 0000000..98be134
 --- /dev/null
-+++ b/sound/soc/codecs/orpal-pcm180x.c
-@@ -0,0 +1,320 @@
++++ b/sound/soc/codecs/pcm180x-orpal.c
+@@ -0,0 +1,363 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ALSA SoC PCM180x support
@@ -86,12 +86,13 @@ index 0000000..f6d37c4
 +#define DEBUG
 +
 +#include <linux/clk.h>
++#include <linux/delay.h>
 +#include <linux/module.h>
 +#include <linux/moduleparam.h>
 +#include <linux/of.h>
 +#include <linux/gpio/consumer.h>
-+#include <linux/regulator/consumer.h>
 +#include <linux/pm_runtime.h>
++#include <linux/regulator/consumer.h>
 +#include <linux/slab.h>
 +#include <sound/soc.h>
 +#include <sound/pcm.h>
@@ -105,7 +106,7 @@ index 0000000..f6d37c4
 +	struct clk *sysclk;
 +	u32 sysclk_rate;
 +	u32 sysclk_ratio;
-+	unsigned int rates[1];
++	unsigned int rates[2]; /* Expanded to handle 2 concurrent rates */
 +	struct snd_pcm_hw_constraint_list constraints;
 +};
 +
@@ -121,88 +122,123 @@ index 0000000..f6d37c4
 +	{ "ADC", NULL, "RLINEIN" },
 +};
 +
-+static int pcm180x_setup_sysclk(struct pcm180x_data *data)
++static int pcm180x_sysclk_enable(struct pcm180x_data *d)
 +{
 +        int ret;
 +
-+	ret = clk_prepare_enable(data->sysclk);
++	ret = clk_prepare_enable(d->sysclk);
 +	if (ret) {
-+		dev_err(data->dev, "Couldn't enable sysclk: %d\n", ret);
++		dev_err(d->dev, "Couldn't enable sysclk: %d\n", ret);
 +		return ret;
 +	}
-+
-+	do {
-+		ret = clk_round_rate(data->sysclk, data->sysclk_rate);
-+		if (ret < 0) {
-+			dev_err(data->dev, "Couldn't round sysclk: %d\n",
-+				ret);
-+			break;
-+		}
-+
-+		/* A rounded rate value will be passed */
-+		ret = clk_set_rate(data->sysclk, ret);
-+		if (ret < 0) {
-+			dev_err(data->dev, "Couldn't set sysclk rate: %d\n",
-+				ret);
-+			break;
-+		}
-+
-+		return 0;
-+	} while (0);
-+
-+        clk_disable_unprepare(data->sysclk);
-+        return ret;
++	return 0;
 +}
 +
-+static int pcm180x_startup(struct snd_pcm_substream *substream,
-+			   struct snd_soc_dai *dai)
++static void pcm180x_sysclk_disable(struct pcm180x_data *d)
 +{
-+	struct pcm180x_data *data = snd_soc_component_get_drvdata(dai->component);
-+	unsigned int rate;
++	clk_disable_unprepare(d->sysclk);
++}
++
++static int pcm180x_dai_startup(struct snd_pcm_substream *substream,
++			       struct snd_soc_dai *dai)
++{
++	struct pcm180x_data *data = dev_get_drvdata(dai->dev);
 +	int ret;
 +
++	dev_dbg(dai->dev, "%s: enter\n", __func__);
 +
-+	dev_dbg(data->dev, "%s: enter\n", __func__);
-+
++	/*
++	 * Validate that the ratio defined in the Device Tree is supported 
++	 * by the PCM1803 hardware architecture.
++	 */
 +	switch (data->sysclk_ratio) {
 +	case 256:
 +	case 384:
 +	case 512:
 +		break;
 +	default:
-+		dev_err(data->dev, "Invalid sysclk ratio!\n");
++		dev_err(dai->dev, "Invalid sysclk-ratio %u found in DT!\n",
++			data->sysclk_ratio);
 +		return -EINVAL;
 +	}
 +
-+
-+	rate = data->sysclk_rate / data->sysclk_ratio;
-+
-+	switch (rate) {
-+	case 32000:
-+	case 48000:
-+	case 64000:
-+	case 96000:
-+		data->rates[0] = rate;
-+		break;
-+	default:
-+		dev_err(data->dev, "Invalid sysclk frequency!\n");
-+		return -ENOMEM;
-+	}
++	/* Expose standard rates to the ALSA engine framework */
++	data->rates[0] = 48000;
++	data->rates[1] = 96000;
++	data->constraints.list = data->rates;
++	data->constraints.count = 2;
 +
 +	ret = snd_pcm_hw_constraint_list(substream->runtime, 0,
 +					SNDRV_PCM_HW_PARAM_RATE,
 +					&data->constraints);
 +	if (ret < 0) {
-+		dev_err(data->dev,
-+			"%s: set rate constraints failed: 0x%x\n",
++		dev_err(dai->dev, "%s: set rate constraints failed: %d\n",
 +			__func__, ret);
++		return ret;
 +	}
 +
 +	return 0;
 +}
 +
++static void pcm180x_dai_shutdown(struct snd_pcm_substream *substream,
++				 struct snd_soc_dai *dai)
++{
++	dev_dbg(dai->dev, "%s: exit\n", __func__);
++}
++
++static int pcm180x_set_dai_fmt(struct snd_soc_dai *dai, unsigned int fmt)
++{
++	/* Check that the SoC is asking for the Codec to be Master */
++	switch (fmt & SND_SOC_DAIFMT_MASTER_MASK) {
++	case SND_SOC_DAIFMT_BP_FP:
++		/* Correct: PCM1803 is providing BCK and LRCK */
++		break;
++	default:
++		dev_err(dai->dev, "The codec only supports Master Mode (BP_FP)\n");
++		return -EINVAL;
++	}
++
++	/* Check for I2S format */
++	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
++	case SND_SOC_DAIFMT_I2S:
++		break;
++	default:
++		dev_err(dai->dev, "The codec only supports I2S format\n");
++		return -EINVAL;
++	}
++
++	return 0;
++}
++
++static int pcm180x_hw_params(struct snd_pcm_substream *substream,
++			     struct snd_pcm_hw_params *params,
++			     struct snd_soc_dai *dai)
++{
++	struct pcm180x_data *data = dev_get_drvdata(dai->dev);
++	unsigned int rate = params_rate(params);
++
++	/* Calculate target clock dynamically using the ratio */
++	unsigned int target_sysclk = rate * data->sysclk_ratio;
++	int ret;
++
++	dev_dbg(dai->dev, "%s: dynamic frequency = %u Hz (Rate: %u * Ratio: %u)\n",
++		__func__, target_sysclk, rate, data->sysclk_ratio);
++
++	ret = clk_set_rate(data->sysclk, target_sysclk);
++	if (ret < 0) {
++		dev_err(dai->dev, "Failed to apply dynamic rate change request: %d\n", ret);
++		return ret;
++	}
++
++	data->sysclk_rate = target_sysclk;
++	return 0;
++}
++
 +static const struct snd_soc_dai_ops pcm180x_dai_ops = {
-+	.startup = pcm180x_startup,
++	.startup = pcm180x_dai_startup,
++	.shutdown = pcm180x_dai_shutdown,
++	.set_fmt = pcm180x_set_dai_fmt,
++	.hw_params = pcm180x_hw_params,
 +};
 +
 +static struct snd_soc_dai_driver pcm180x_dai = {
@@ -212,7 +248,7 @@ index 0000000..f6d37c4
 +		.channels_min	= 2,
 +		.channels_max	= 2,
 +		.rates		= SNDRV_PCM_RATE_48000 | SNDRV_PCM_RATE_96000,
-+		.formats	= SNDRV_PCM_FMTBIT_S24_LE,
++		.formats	= SNDRV_PCM_FMTBIT_S24_LE | SNDRV_PCM_FMTBIT_S32_LE,
 +	},
 +	.ops = &pcm180x_dai_ops,
 +};
@@ -222,9 +258,11 @@ index 0000000..f6d37c4
 +	.num_dapm_widgets	= ARRAY_SIZE(pcm180x_dapm_widgets),
 +	.dapm_routes		= pcm180x_dapm_routes,
 +	.num_dapm_routes	= ARRAY_SIZE(pcm180x_dapm_routes),
-+	.idle_bias_on		= 1,
-+	.use_pmdown_time	= 1,
 +	.endianness		= 1,
++	// Allow Runtime PM to suspend when idle
++	.idle_bias_on		= 0,
++	// This flag tells ASoC to use Runtime PM for this component
++	.use_pmdown_time	= 1,
 +};
 +
 +static int pcm180x_codec_probe(struct platform_device *pdev)
@@ -242,80 +280,68 @@ index 0000000..f6d37c4
 +	}
 +
 +	data->dev = dev;
-+	data->constraints.list = data->rates;
-+	data->constraints.count = 1;
++
++	/* Read the schematic configuration property */
++	ret = device_property_read_u32(dev, "sysclk-ratio", &data->sysclk_ratio);
++	if (ret < 0) {
++		dev_err(dev, "sysclk-ratio must be specified in the device tree node\n");
++		return ret;
++	}
 +
 +	data->power = devm_regulator_get(dev, "power");
-+	if (IS_ERR(data->power)) {
-+		ret = dev_err_probe(dev, PTR_ERR(data->power),
-+				"Couldn't get power supply\n");
-+		return ret;
-+	}
++	if (IS_ERR(data->power))
++		return dev_err_probe(dev, PTR_ERR(data->power), "Couldn't get power supply\n");
 +
 +	data->pdwn_gpio = devm_gpiod_get(dev, "pdwn", GPIOD_OUT_LOW);
-+	if (IS_ERR(data->pdwn_gpio)) {
-+		ret = dev_err_probe(dev, PTR_ERR(data->pdwn_gpio),
-+				"Could not get standby gpio\n");
-+		return ret;
-+	}
++	if (IS_ERR(data->pdwn_gpio))
++		return dev_err_probe(dev, PTR_ERR(data->pdwn_gpio), "Could not get standby gpio\n");
 +
 +	data->sysclk = devm_clk_get(dev, "sysclk");
-+	if (IS_ERR(data->sysclk)) {
-+		ret = dev_err_probe(dev, PTR_ERR(data->sysclk),
-+				"Couldn't acquire sysclk\n");
-+		return ret;
-+	}
-+
-+	ret = device_property_read_u32(dev, "sysclk-freq",
-+					&data->sysclk_rate);
-+	if (ret < 0) {
-+		dev_err(dev, "sysclk-freq must be specified\n");
-+		return ret;
-+	}
-+
-+	ret = device_property_read_u32(dev, "sysclk-ratio",
-+					&data->sysclk_ratio);
-+	if (ret < 0) {
-+		dev_err(dev, "sysclk-ratio must be specified\n");
-+		return ret;
-+	}
++	if (IS_ERR(data->sysclk))
++		return dev_err_probe(dev, PTR_ERR(data->sysclk), "Couldn't acquire sysclk\n");
 +
 +	platform_set_drvdata(pdev, data);
 +
 +	ret = regulator_enable(data->power);
-+	if (ret) {
-+		dev_err(dev, "Couldn't power up: %d\n", ret);
++	if (ret)
 +		return ret;
++
++	ret = pcm180x_sysclk_enable(data);
++	if (ret)
++		goto err_reg;
++
++#ifdef CONFIG_PM
++	// Initial State (Hardware is already ON)
++	pm_runtime_set_active(dev);
++	// PM Configuration
++	pm_runtime_set_autosuspend_delay(dev, 1000);
++	pm_runtime_use_autosuspend(dev);
++	// PM Activation
++	pm_runtime_enable(dev);
++	pm_runtime_get_noresume(dev);
++#endif
++
++	// Register component/DAI
++	ret = devm_snd_soc_register_component(dev, &soc_component_dev_pcm180x, &pcm180x_dai, 1);
++	if (ret) {
++		dev_err(dev, "Couldn't register codec: %d\n", ret);
++		goto err_pm;
 +	}
 +
-+	do {
-+		ret = pcm180x_setup_sysclk(data);
-+		if (ret) {
-+			dev_err(dev, "Couldn't setup sysclk: %d\n",
-+				ret);
-+			break;
-+		}
++#ifdef CONFIG_PM
++	// Kick-off (Allow it to idle down after probe)
++	pm_runtime_mark_last_busy(dev);
++	pm_runtime_put_autosuspend(dev);
++#endif
 +
-+		ret = devm_snd_soc_register_component(dev,
-+					&soc_component_dev_pcm180x,
-+					&pcm180x_dai, 1);
-+		if (ret) {
-+			dev_err(dev, "Couldn't register codec: %d\n",
-+				ret);
-+			break;
-+		}
++	return 0;
 +
-+		pm_runtime_set_active(dev);
-+		pm_runtime_set_autosuspend_delay(dev, 1000);
-+		pm_runtime_use_autosuspend(dev);
-+		pm_runtime_enable(dev);
-+
-+		return 0;
-+
-+	} while (0);
-+
-+	// An error occurred
-+
++err_pm:
++#ifdef CONFIG_PM
++	pm_runtime_put_noidle(dev);
++	pm_runtime_disable(dev);
++#endif
++err_reg:
 +	regulator_disable(data->power);
 +	return ret;
 +}
@@ -324,14 +350,17 @@ index 0000000..f6d37c4
 +{
 +	struct pcm180x_data *data = platform_get_drvdata(pdev);
 +
-+	clk_disable_unprepare(data->sysclk);
++#ifdef CONFIG_PM
++	pm_runtime_disable(data->dev);
++#endif
++
++	pcm180x_sysclk_disable(data);
 +
 +	/* release power regulator */
 +	regulator_disable(data->power);
 +}
 +
 +#ifdef CONFIG_PM
-+
 +static int pcm180x_codec_runtime_resume(struct device *dev)
 +{
 +	struct pcm180x_data *data = dev_get_drvdata(dev);
@@ -339,8 +368,18 @@ index 0000000..f6d37c4
 +
 +	dev_dbg(dev, "%s: device resume\n",  __func__);
 +
++	ret = pcm180x_sysclk_enable(data);
++	if (ret) {
++		dev_err(dev, "Couldn't enable sysclk: %d\n", ret);
++		return ret;
++	}
++
 +	/* disable standby mode */
-+	gpiod_set_value(data->pdwn_gpio, 0);
++	gpiod_set_value_cansleep(data->pdwn_gpio, 0);
++
++	// The PCM180x usually needs a short wake-up time
++	// before the clocks stabilize.
++	msleep(20);
 +
 +	return 0;
 +}
@@ -352,7 +391,9 @@ index 0000000..f6d37c4
 +	dev_dbg(dev, "%s: device suspend\n",  __func__);
 +
 +	/* enable standby mode */
-+	gpiod_set_value(data->pdwn_gpio, 1);
++	gpiod_set_value_cansleep(data->pdwn_gpio, 1);
++
++	pcm180x_sysclk_disable(data);
 +
 +	return 0;
 +}
@@ -381,7 +422,9 @@ index 0000000..f6d37c4
 +	.driver = {
 +		.name = "pcm180x-adc",
 +		.of_match_table = of_match_ptr(pcm180x_codec_dt_ids),
++#ifdef CONFIG_PM
 +		.pm = pm_ptr(&pcm180x_codec_pm_ops),
++#endif
 +	},
 +};
 +
@@ -392,5 +435,5 @@ index 0000000..f6d37c4
 +MODULE_LICENSE("GPL");
 +MODULE_ALIAS("platform:pcm180x-adc");
 -- 
-2.43.0
+2.53.0
 

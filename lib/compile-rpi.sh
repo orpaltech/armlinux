@@ -24,7 +24,7 @@ FIRMWARE_SRC_DIR="${FIRMWARE_BASE_DIR}/${FIRMWARE_NAME}"
 update_firmware()
 {
 	if [ -n "${FIRMWARE_URL}" ] ; then
-            PKG_FORCE_CLEAN=yes \
+	    PKG_FETCH_DEPTH=1 \
 		update_src_pkg $FIRMWARE_NAME \
 				$FIRMWARE_VER \
 				$FIRMWARE_SRC_DIR \

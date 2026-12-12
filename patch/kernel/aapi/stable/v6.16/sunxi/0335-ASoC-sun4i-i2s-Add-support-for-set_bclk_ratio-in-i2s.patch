@@ -1,17 +1,32 @@
-From 769a3416722fe3ed30170e42dcc85c37683a8c18 Mon Sep 17 00:00:00 2001
-From: Sergey <ssuloev@orpaltech.com>
-Date: Fri, 21 Mar 2025 16:22:14 +0300
+From 46f00258c35c0f487a34ec409ee6b0a9a106b019 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Tue, 27 Oct 2026 14:39:28 +0300
 Subject: [PATCH] ASoC: sun4i-i2s: Add support for set_bclk_ratio in i2s
 
 ---
- sound/soc/sunxi/sun4i-i2s.c | 17 +++++++++++++++++
- 1 file changed, 17 insertions(+)
+ sound/soc/sunxi/sun4i-i2s.c | 23 ++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
 
 diff --git a/sound/soc/sunxi/sun4i-i2s.c b/sound/soc/sunxi/sun4i-i2s.c
-index 40de99a..9863eb5 100644
+index 40de99a..72b348f 100644
 --- a/sound/soc/sunxi/sun4i-i2s.c
 +++ b/sound/soc/sunxi/sun4i-i2s.c
-@@ -1086,6 +1086,22 @@ static int sun4i_i2s_set_tdm_slot(struct snd_soc_dai *dai,
+@@ -310,9 +310,13 @@ static int sun4i_i2s_get_mclk_div(struct sun4i_i2s *i2s,
+ 				  unsigned long mclk_rate)
+ {
+ 	const struct sun4i_i2s_clk_div *dividers = i2s->variant->mclk_dividers;
+-	int div = parent_rate / mclk_rate;
++	int div;
+ 	int i;
+ 
++	if (mclk_rate >= parent_rate)
++		return 1;
++
++	div = parent_rate / mclk_rate;
+ 	for (i = 0; i < i2s->variant->num_mclk_dividers; i++) {
+ 		const struct sun4i_i2s_clk_div *mdiv = &dividers[i];
+ 
+@@ -1086,6 +1090,22 @@ static int sun4i_i2s_set_tdm_slot(struct snd_soc_dai *dai,
  	return 0;
  }
  
@@ -34,7 +49,7 @@ index 40de99a..9863eb5 100644
  static int sun4i_i2s_dai_probe(struct snd_soc_dai *dai)
  {
  	struct sun4i_i2s *i2s = snd_soc_dai_get_drvdata(dai);
-@@ -1113,6 +1129,7 @@ static const struct snd_soc_dai_ops sun4i_i2s_dai_ops = {
+@@ -1113,6 +1133,7 @@ static const struct snd_soc_dai_ops sun4i_i2s_dai_ops = {
  	.set_fmt	= sun4i_i2s_set_fmt,
  	.set_sysclk	= sun4i_i2s_set_sysclk,
  	.set_tdm_slot	= sun4i_i2s_set_tdm_slot,
@@ -43,5 +58,5 @@ index 40de99a..9863eb5 100644
  };
  
 -- 
-2.43.0
+2.53.0
 

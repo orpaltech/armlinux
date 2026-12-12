@@ -13,9 +13,8 @@ DAEMONFILE="/usr/bin/$DAEMON"
 test -f /etc/default/bluealsa && . /etc/default/bluealsa
 
 start() {
-	BLUEALSA_ARGS="${BLUEALSA_ARGS} -B org.bluealsa"
-
 	printf 'Starting %s: ' "$DAEMON"
+
 	start-stop-daemon --start --background --make-pidfile \
         	        --pidfile "$PIDFILE" --exec "$DAEMONFILE" \
 	                -- $BLUEALSA_ARGS
@@ -32,6 +31,7 @@ wait_() {
 
 stop() {
 	printf 'Stopping %s: ' "$DAEMON"
+
 	start-stop-daemon --stop --pidfile "$PIDFILE" --exec "$DAEMONFILE"
 	status=$?
 	if [ "$status" -eq 0 ]; then
@@ -40,6 +40,10 @@ stop() {
 	else
 		echo "FAIL"
 	fi
+
+	# Clean up state files to prevent profile conflicts
+	rm -rf /usr/var/lib/bluealsa/* 2>/dev/null
+
         return "$status"
 }
 

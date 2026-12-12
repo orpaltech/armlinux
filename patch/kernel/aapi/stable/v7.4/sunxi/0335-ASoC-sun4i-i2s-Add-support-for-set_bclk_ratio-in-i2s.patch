@@ -1,0 +1,61 @@
+From 50806b170dc2d0884c58e8b515f3a91abe9eb312 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Mon, 30 Nov 2026 21:30:13 +0300
+Subject: [PATCH] ASoC: sun4i-i2s: Add support for set_bclk_ratio in i2s
+
+---
+ sound/soc/sunxi/sun4i-i2s.c | 22 +++++++++++++++++++++-
+ 1 file changed, 21 insertions(+), 1 deletion(-)
+
+diff --git a/sound/soc/sunxi/sun4i-i2s.c b/sound/soc/sunxi/sun4i-i2s.c
+index 83ed04b..66a3d64 100644
+--- a/sound/soc/sunxi/sun4i-i2s.c
++++ b/sound/soc/sunxi/sun4i-i2s.c
+@@ -310,9 +310,13 @@ static int sun4i_i2s_get_mclk_div(struct sun4i_i2s *i2s,
+ 				  unsigned long mclk_rate)
+ {
+ 	const struct sun4i_i2s_clk_div *dividers = i2s->variant->mclk_dividers;
+-	int div = parent_rate / mclk_rate;
++	int div;
+ 	int i;
+ 
++	if (mclk_rate >= parent_rate)
++		return 1;
++
++	div = parent_rate / mclk_rate;
+ 	for (i = 0; i < i2s->variant->num_mclk_dividers; i++) {
+ 		const struct sun4i_i2s_clk_div *mdiv = &dividers[i];
+ 
+@@ -323,6 +327,21 @@ static int sun4i_i2s_get_mclk_div(struct sun4i_i2s *i2s,
+ 	return -EINVAL;
+ }
+ 
++static int sun4i_i2s_set_bclk_ratio(struct snd_soc_dai *dai, unsigned int ratio)
++{
++	struct sun4i_i2s *i2s = snd_soc_dai_get_drvdata(dai);
++
++	if (!ratio) {
++		i2s->slots = 0;
++		return 0;
++	}
++
++	i2s->slots = 2;
++	i2s->slot_width = ratio / 2;
++
++	return 0;
++}
++
+ static int sun4i_i2s_oversample_rates[] = { 128, 192, 256, 384, 512, 768 };
+ static bool sun4i_i2s_oversample_is_valid(unsigned int oversample)
+ {
+@@ -1124,6 +1143,7 @@ static const struct snd_soc_dai_ops sun4i_i2s_dai_ops = {
+ 	.set_fmt	= sun4i_i2s_set_fmt,
+ 	.set_sysclk	= sun4i_i2s_set_sysclk,
+ 	.set_tdm_slot	= sun4i_i2s_set_tdm_slot,
++	.set_bclk_ratio	= sun4i_i2s_set_bclk_ratio,
+ 	.trigger	= sun4i_i2s_trigger,
+ 	.auto_selectable_formats	= &sun4i_i2s_selectable_format,
+ 	.num_auto_selectable_formats	= 1,
+-- 
+2.53.0
+

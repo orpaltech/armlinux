@@ -12,64 +12,72 @@
 # as published by the Free Software Foundation; either version 2
 # of the License, or (at your option) any later version.
 #
-# Copyright (C) 2013-2025 ORPAL Technology, Inc.
+# Copyright (C) 2013-2026 ORPAL Technology, Inc.
 #
 ########################################################################
 
+TOTAL_CPU_CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+SAFE_CPU_JOBS=$(( TOTAL_CPU_CORES / 2 ))
+[ "${SAFE_CPU_JOBS}" -lt 1 ] && SAFE_CPU_JOBS=1
 
-CPUINFO_NUM_CORES=$(grep -c ^processor /proc/cpuinfo)
+# Memory detection block with fallback defaults
+RAM_MB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo 2>/dev/null)
+: "${RAM_MB:=1024}" # Fallback safely to 1GB if parsing fails
 
-# (!!!) Do not overload CPU, use only half of CPU cores
-HOST_CPU_CORES=$((CPUINFO_NUM_CORES / 2))
+SAFE_RAM_JOBS=$(( RAM_MB / 2560 ))
+[ "${SAFE_RAM_JOBS}" -lt 1 ] && SAFE_RAM_JOBS=1
 
+if [ "${SAFE_CPU_JOBS}" -lt "${SAFE_RAM_JOBS}" ]; then
+    HOST_CPU_CORES=${SAFE_CPU_JOBS}
+else
+    HOST_CPU_CORES=${SAFE_RAM_JOBS}
+fi
+
+echo "Detected: ${TOTAL_CPU_CORES} Physical CPU Cores | ${RAM_MB}MB Available RAM"
+echo "Allocating ${HOST_CPU_CORES} thread(s) for compilation."
+
+# ----------------------------------------------------------------------
 
 [ ${SUDO_USER} ] && CURRENT_USER=${SUDO_USER} || CURRENT_USER=$(whoami)
-
-
-GIT=${GIT:="git_retry"}
-
-. ${LIBDIR}/git-utils.sh
 
 
 # ----------------------------------------------------------------------
 # void display_alert(message, outline, type)
 # ----------------------------------------------------------------------
 
-display_alert()
-{
-  # log function parameters
-  [[ -n ${LOGDIR} ]] && echo "Message: $@" >> ${LOGDIR}/debug/output.log
+display_alert() {
+  # Safely log all parameters using standard formatting
+  [[ -n "${LOGDIR}" ]] && echo "Message: $*" >> "${LOGDIR}/debug/output.log"
 
+  local msg="$1"
+  local tag="$2"
+  local type="$3"
   local tmp=""
-  [[ -n ${2} ]] && tmp="[\e[0;33m ${2} \x1B[0m]"
 
-  case ${3} in
+  [[ -n "${tag}" ]] && tmp="[\e[0;33m ${tag} \e[0m]"
+
+  case "${type}" in
     err)
-      echo -e "[\e[0;31m error \x1B[0m] ${1} $tmp"
+      echo -e "[\e[0;31m error \e[0m] ${msg} ${tmp}"
       ;;
-
     warn)
-      echo -e "[\e[0;35m warn \x1B[0m] ${1} $tmp"
+      echo -e "[\e[0;35m warn  \e[0m] ${msg} ${tmp}"
       ;;
-
     ext)
-      echo -e "[\e[0;32m o.k. \x1B[0m] \e[1;32m${1}\x1B[0m ${tmp}"
+      echo -e "[\e[0;32m o.k.  \e[0m] \e[1;32m${msg}\e[0m ${tmp}"
       ;;
-
     info)
-      echo -e "[\e[0;32m o.k. \x1B[0m] ${1} ${tmp}"
+      echo -e "[\e[0;32m o.k.  \e[0m] ${msg} ${tmp}"
       ;;
-
     *)
-      echo -e "[\e[0;32m .... \x1B[0m] ${1} ${tmp}"
+      echo -e "[\e[0;32m ....  \e[0m] ${msg} ${tmp}"
       ;;
   esac
 }
 
 # ----------------------------------------------------------------------
 
-sudo_init()
-{
+sudo_init() {
   # Ask for the administrator password upfront
   sudo -v
   [[ $? != 0 ]] && exit 1
@@ -80,8 +88,7 @@ sudo_init()
 
 # ----------------------------------------------------------------------
 
-pause()
-{
+pause() {
   local PAUSE_MSG=$1
   local PAUSE_MSG=${PAUSE_MSG:="Press any key to continue or Ctrl+C to exit..."}
   echo "$PAUSE_MSG"
@@ -90,94 +97,107 @@ pause()
 
 # ----------------------------------------------------------------------
 
-count_files()
-{
-  local FILE_PATH=$1
-  local FILE_COUNT=$(ls $FILE_PATH 2> /dev/null | wc -l)
-  echo "$FILE_COUNT"
+count_files() {
+  local file_path="$1"
+  # -d prevents ls from stepping inside subdirectories when wildcards expand
+  local count=$(ls -d $file_path 2> /dev/null | wc -l)
+  echo "$count"
 }
 
 # ----------------------------------------------------------------------
 
-function is_true()
-{
-  local val="$1"
-  if [[ "$val" == "y" || "$val" == "yes" || "$val" == "true" || "$val" == "1" ]]; then
-	return 0
-  else
-	return 1
-  fi
+is_true() {
+    # The ,, syntax forces the string to lowercase instantly
+    local val="${1,,}"
+    [[ "$val" == "y" || "$val" == "yes" || "$val" == "true" || "$val" == "1" ]]
 }
 
-function is_true_or_unset()
-{
-  local val="$1"
-  if [ -z "${val}" ]; then
-	return 0;
-  fi
-  is_true $val
-  if [[ $? -eq 0 ]]; then
-	return 0
-  else
-	return 1
-  fi
+is_false() {
+    ! is_true "$1"
 }
 
-function is_false()
-{
-  local val="$1"
-  is_true $val
-  if [[ $? -eq 0 ]]; then
-	return 1
-  else
-	return 0
-  fi
-}
 
-fn_exists()
-{
+
+fn_exists() {
   declare -f -F $1 > /dev/null
   return $?
 }
 
-str_replace()
-{
-  local INPUT=$1
-  local SRC=$2
-  local DST=$3
-  echo -e "${INPUT}" | tr "${SRC}" "${DST}"
+str_replace() {
+  local input="$1"
+  local src="$2"
+  local dst="$3"
+
+  echo -n "${input//$src/$dst}"
 }
 
-make_array()
-{
-  local INPUT="$@"
-  readarray -t temp_array < <(awk -F'[[:blank:],]' '{ for( i=1; i<=NF; i++ ) print $i }' <<<"${INPUT}")
+make_array() {
+  #Take all passed arguments and convert commas to spaces
+  local input="$*"
+  input="${input//,/ }"
+
+  unset temp_array
+  temp_array=( $input )
 }
 
-ver_compare()
-{
-  if [[ $1 == $2 ]] ; then
+ver_compare() {
+  # Strip a leading 'v' prefix if it exists to match pure version integers (e.g., v2026.07 -> 2026.07)
+  local clean_v1="${1#v}"
+  local clean_v2="${2#v}"
+
+  if [[ "${clean_v1}" == "${clean_v2}" ]] ; then
     return 0
   fi
 
-  local IFS=.
-  local i ver1=($1) ver2=($2)
+  local ver1=( ${clean_v1//./ } )
+  local ver2=( ${clean_v2//./ } )
+  local __v_idx
 
   # fill empty fields in ver1 with zeros
-  for ((i=${#ver1[@]}; i<${#ver2[@]}; i++)) ; do
-    ver1[i]=0
+  for ((__v_idx=${#ver1[@]}; __v_idx<${#ver2[@]}; __v_idx++)) ; do
+    ver1[__v_idx]=0
   done
 
-  for ((i=0; i<${#ver1[@]}; i++)) ; do
-    if ((10#${ver1[i]:=0} > 10#${ver2[i]:=0})) ; then
-	return 1
-    fi
-    if ((10#${ver1[i]} < 10#${ver2[i]})) ; then
-	return 2
+  # fill empty fields in ver2 with zeros
+  for ((__v_idx=${#ver2[@]}; __v_idx<${#ver1[@]}; __v_idx++)) ; do
+    ver2[__v_idx]=0
+  done
+
+  for ((__v_idx=0; __v_idx<${#ver1[@]}; __v_idx++)) ; do
+    local s1="${ver1[__v_idx]}"
+    local s2="${ver2[__v_idx]}"
+
+    # Check if both elements are strictly numeric integers
+    if [[ "$s1" =~ ^[0-9]+$ ]] && [[ "$s2" =~ ^[0-9]+$ ]]; then
+        # Pure numeric base-10 evaluation path (Safe from alphabetical text)
+        if ((10#$s1 > 10#$s2)) ; then
+            return 1
+        fi
+        if ((10#$s1 < 10#$s2)) ; then
+            return 2
+        fi
+    else
+        # FALLBACK: Handle non-numeric text components (like "DENX" or "LABEL") using standard string comparison
+        if [[ "$s1" > "$s2" ]]; then
+            return 1
+        fi
+        if [[ "$s1" < "$s2" ]]; then
+            return 2
+        fi
     fi
   done
 
   return 0
+}
+
+is_exported() {
+  local var_name="${1}"
+
+  # Fail early if no variable name was passed
+  [ -z "${var_name}" ] && return 1
+
+  # Query the declaration properties safely
+  declare -p "${var_name}" 2>/dev/null | grep -q 'declare -x'
 }
 
 . ${LIBDIR}/update-src-pkg.sh

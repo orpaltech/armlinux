@@ -1,0 +1,118 @@
+From 7e6aaa5578b7bd74e242a43658a5c7d899977ae1 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Mon, 30 Nov 2026 21:17:27 +0300
+Subject: [PATCH] gpio: Add support for TCA9536 special function
+
+---
+ drivers/gpio/gpio-pca953x.c | 41 ++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 40 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpio/gpio-pca953x.c b/drivers/gpio/gpio-pca953x.c
+index b662bcf..9e5941a 100644
+--- a/drivers/gpio/gpio-pca953x.c
++++ b/drivers/gpio/gpio-pca953x.c
+@@ -76,12 +76,16 @@
+ #define PCA_INT			BIT(8)
+ #define PCA_PCAL		BIT(9)
+ #define PCA_LATCH_INT		(PCA_PCAL | PCA_INT)
++#define PCA_TCA9536_SFR		BIT(10)
+ #define PCA953X_TYPE		BIT(12)
+ #define PCA957X_TYPE		BIT(13)
+ #define PCAL653X_TYPE		BIT(14)
+ #define TCA6418_TYPE		BIT(16)
+ #define PCA_TYPE_MASK		GENMASK(16, 12)
+ 
++#define TCA9536_SFR		0x50
++#define TCA9536_PULLUP_DISABLE	BIT(6)	/* 0x40 */
++
+ #define PCA_CHIP_TYPE(x)	((x) & PCA_TYPE_MASK)
+ 
+ static const struct i2c_device_id pca953x_id[] = {
+@@ -92,6 +96,9 @@ static const struct i2c_device_id pca953x_id[] = {
+ 	{ .name = "pca9534", .driver_data = 8  | PCA953X_TYPE | PCA_INT },
+ 	{ .name = "pca9535", .driver_data = 16 | PCA953X_TYPE | PCA_INT },
+ 	{ .name = "pca9536", .driver_data = 4  | PCA953X_TYPE },
++
++	{ .name = "tca9536", .driver_data = 4  | PCA953X_TYPE | PCA_TCA9536_SFR },
++
+ 	{ .name = "pca9537", .driver_data = 4  | PCA953X_TYPE | PCA_INT },
+ 	{ .name = "pca9538", .driver_data = 8  | PCA953X_TYPE | PCA_INT },
+ 	{ .name = "pca9539", .driver_data = 16 | PCA953X_TYPE | PCA_INT },
+@@ -408,6 +415,10 @@ static bool pca953x_readable_register(struct device *dev, unsigned int reg)
+ 	struct pca953x_chip *chip = dev_get_drvdata(dev);
+ 	u32 bank;
+ 
++	if ((chip->driver_data & PCA_TCA9536_SFR) && reg == TCA9536_SFR) {
++		return true;
++	}
++
+ 	switch (PCA_CHIP_TYPE(chip->driver_data)) {
+ 	case PCA957X_TYPE:
+ 		bank = PCA957x_BANK_INPUT | PCA957x_BANK_OUTPUT |
+@@ -437,6 +448,10 @@ static bool pca953x_writeable_register(struct device *dev, unsigned int reg)
+ 	struct pca953x_chip *chip = dev_get_drvdata(dev);
+ 	u32 bank;
+ 
++	if ((chip->driver_data & PCA_TCA9536_SFR) && reg == TCA9536_SFR) {
++		return true;
++	}
++
+ 	switch (PCA_CHIP_TYPE(chip->driver_data)) {
+ 	case PCA957X_TYPE:
+ 		bank = PCA957x_BANK_OUTPUT | PCA957x_BANK_POLARITY |
+@@ -1155,7 +1170,27 @@ static int device_pca95xx_init(struct pca953x_chip *chip)
+ 	/* clear polarity inversion */
+ 	bitmap_zero(val, MAX_LINE);
+ 
+-	return pca953x_write_regs(chip, chip->regs->invert, val);
++	ret = pca953x_write_regs(chip, chip->regs->invert, val);
++	if (ret)
++		return ret;
++
++	if (chip->driver_data & PCA_TCA9536_SFR) {
++		struct device_node *np = chip->client->dev.of_node;
++
++		if (np && of_property_read_bool(np, "ti,disable-pullups")) {
++			ret = regmap_update_bits(chip->regmap, TCA9536_SFR,
++						TCA9536_PULLUP_DISABLE,
++						TCA9536_PULLUP_DISABLE);
++			if (ret) {
++				dev_err(&chip->client->dev,
++					"Failed to disable internal pull-ups: %d\n", ret);
++				return ret;
++			}
++			dev_info(&chip->client->dev,
++				"TCA9536 internal pull-ups globally disabled\n");
++		}
++	}
++	return 0;
+ }
+ 
+ static int device_pca957x_init(struct pca953x_chip *chip)
+@@ -1457,6 +1492,7 @@ static DEFINE_SIMPLE_DEV_PM_OPS(pca953x_pm_ops, pca953x_suspend, pca953x_resume)
+ #define OF_653X(__nrgpio, __int) ((void *)(__nrgpio | PCAL653X_TYPE | __int))
+ #define OF_953X(__nrgpio, __int) (void *)(__nrgpio | PCA953X_TYPE | __int)
+ #define OF_957X(__nrgpio, __int) (void *)(__nrgpio | PCA957X_TYPE | __int)
++#define OF_TCA9536(__nrgpio) (void *)(__nrgpio | PCA953X_TYPE | PCA_TCA9536_SFR)
+ 
+ static const struct of_device_id pca953x_dt_ids[] = {
+ 	{ .compatible = "nxp,pca6408", .data = OF_953X(8, PCA_INT), },
+@@ -1501,6 +1537,8 @@ static const struct of_device_id pca953x_dt_ids[] = {
+ 	{ .compatible = "ti,tca9538", .data = OF_953X( 8, PCA_INT), },
+ 	{ .compatible = "ti,tca9539", .data = OF_953X(16, PCA_INT), },
+ 
++	{ .compatible = "ti,tca9536", .data = OF_TCA9536(4), },
++
+ 	{ .compatible = "ti,tcal6408", .data = OF_953X( 8, PCA_LATCH_INT), },
+ 	{ .compatible = "ti,tcal6416", .data = OF_953X(16, PCA_LATCH_INT), },
+ 
+@@ -1543,5 +1581,6 @@ static void __exit pca953x_exit(void)
+ module_exit(pca953x_exit);
+ 
+ MODULE_AUTHOR("eric miao <eric.miao@marvell.com>");
++MODULE_AUTHOR("Sergey Suloev <ssuloev@orpaltech.ru>");
+ MODULE_DESCRIPTION("GPIO expander driver for PCA953x");
+ MODULE_LICENSE("GPL");
+-- 
+2.53.0
+

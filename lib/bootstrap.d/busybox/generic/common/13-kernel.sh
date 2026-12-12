@@ -22,7 +22,7 @@ export ARCH="${KERNEL_ARCH}"
 export CROSS_COMPILE="${KERNEL_CROSS_COMPILE}"
 
 # Install kernel sources (optional)
-if [ "${KERNEL_INSTALL_SOURCE}" = yes ] ; then
+if is_true "${KERNEL_INSTALL_SOURCE}" ; then
   KERNEL_DIR="${USR_DIR}/src/linux"
   mkdir -p ${KERNEL_DIR}
   rsync -a --exclude=".git" "${KERNEL_SOURCE_DIR}/" "${KERNEL_DIR}/"
@@ -35,7 +35,7 @@ make -C "${KERNEL_DIR}" INSTALL_MOD_STRIP=1 INSTALL_MOD_PATH="${R}" modules_inst
 
 
 # Install kernel headers (optional)
-if [ "${KERNEL_INSTALL_HEADERS}" = yes ] ; then
+if is_true "${KERNEL_INSTALL_HEADERS}" ; then
   make -C "${KERNEL_DIR}" INSTALL_HDR_PATH="${USR_DIR}" headers_install
 fi
 
@@ -57,7 +57,7 @@ fi
 # Since a "zImage" file is self-extracting (i.e. needs no external decompressors), the u-boot wrapper
 # would indicate that this kernel is "uncompressed" even though it actually is.
 
-if [ "${KERNEL_MKIMAGE_WRAP}" = yes ] ; then
+if is_true "${KERNEL_MKIMAGE_WRAP}" ; then
   if [ "${KERNEL_MKIMAGE_COMPRESS}" = none ] ; then
     KERNEL_IMAGE_TARGET="linux.uImage"
   else
@@ -96,20 +96,16 @@ fi
 CMDLINE="${CMDLINE} consoleblank=0 loglevel=8 earlyprintk rootfstype=ext4 rootwait panic=10"
 
 # Remove IPv6 networking support
-if [ "${ENABLE_IPV6}" != yes ] ; then
+if is_false "${ENABLE_IPV6}" ; then
   CMDLINE="ipv6.disable=1 ${CMDLINE}"
 fi
 
 # Automatically assign predictable network interface names
-if [ "${ENABLE_IFNAMES}" = yes ] ; then
+if is_true "${ENABLE_IFNAMES}" ; then
   CMDLINE="net.ifnames=1 ${CMDLINE}"
 else
   CMDLINE="net.ifnames=0 ${CMDLINE}"
 fi
-
-#if [ "$DRM_USE_FIRMWARE_EDID" = yes ] ; then
-#  KERNEL_BOOT_ARGS="drm_kms_helper.edid_firmware=${DRM_CONNECTOR}:${DRM_EDID_BINARY} video=${DRM_CONNECTOR}:${DRM_VIDEO_MODE} ${KERNEL_BOOT_ARGS}"
-#fi
 
 if [ ! -z "${DRM_DEBUG}" ] ; then
   KERNEL_BOOT_ARGS="drm.debug=${DRM_DEBUG} ${KERNEL_BOOT_ARGS}"

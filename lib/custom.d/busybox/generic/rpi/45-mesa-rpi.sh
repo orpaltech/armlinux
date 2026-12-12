@@ -4,7 +4,7 @@
 
 MESA_REPO_URL="https://gitlab.freedesktop.org/mesa/mesa.git"
 MESA_BRANCH="main"
-MESA_VERSION=25.3.1
+MESA_VERSION=26.3.1
 MESA_TAG="mesa-${MESA_VERSION}"
 MESA_SRC_DIR=${EXTRADIR}/mesa/rpi
 MESA_OUT_DIR=${MESA_SRC_DIR}/${BB_BUILD_OUT}
@@ -46,7 +46,7 @@ mesa_install()
 		--backend=ninja \
 		-Dplatforms= \
 		-Dgallium-drivers=vc4,v3d \
-		-Degl-native-platform=drm \
+		-Degl-native-platform=surfaceless \
 		-Dvulkan-drivers= \
 		-Dgles2=enabled \
 		-Degl=enabled \

@@ -1,6 +1,6 @@
-From d1a4f3023e946114ff85017e51ef3d4efe10b8de Mon Sep 17 00:00:00 2001
-From: ssuloev <ssuloev@orpaltech.com>
-Date: Fri, 20 Dec 2024 20:03:04 +0300
+From 0edf5c03c92bf6ee0454b832715527cc53d1290e Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Sat, 13 Dec 2025 23:24:41 +0300
 Subject: [PATCH] sun50i-a64: Add DT-overlays for A64-based boards
 
 ---
@@ -32,13 +32,13 @@ Subject: [PATCH] sun50i-a64: Add DT-overlays for A64-based boards
  create mode 100644 arch/arm64/boot/dts/allwinner/overlays/sun50i-a64-waveshare35-drm.dtso
 
 diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
-index 00bed41..5d5b347 100644
+index 773cc02..5a1641b 100644
 --- a/arch/arm64/boot/dts/allwinner/Makefile
 +++ b/arch/arm64/boot/dts/allwinner/Makefile
-@@ -52,3 +52,5 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-2024.dtb
- dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-h.dtb
- dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-plus.dtb
- dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-sp.dtb
+@@ -57,3 +57,5 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun50i-h700-anbernic-rg35xx-sp.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
 +
 +subdir-y := overlays
 diff --git a/arch/arm64/boot/dts/allwinner/overlays/Makefile b/arch/arm64/boot/dts/allwinner/overlays/Makefile
@@ -540,5 +540,5 @@ index 0000000..9c944a8
 +	};
 +};
 -- 
-2.34.1
+2.43.0
 

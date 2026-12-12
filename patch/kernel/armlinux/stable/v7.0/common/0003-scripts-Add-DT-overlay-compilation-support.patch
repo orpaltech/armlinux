@@ -1,0 +1,98 @@
+From ed2e5ec707d933088eec1eb15c87bf0c5f7d39d3 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Thu, 30 Apr 2026 14:31:16 +0300
+Subject: [PATCH] scripts: Add DT-overlay compilation support
+
+---
+ .gitignore               |  1 +
+ scripts/Makefile.dtbinst | 12 +++++++++++-
+ scripts/Makefile.dtbs    | 15 ++++++++++++++-
+ 3 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/.gitignore b/.gitignore
+index 3a7241c..fc4bc29 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -46,6 +46,7 @@
+ *.rpm
+ *.rsi
+ *.s
++*.scr
+ *.so
+ *.so.dbg
+ *.su
+diff --git a/scripts/Makefile.dtbinst b/scripts/Makefile.dtbinst
+index 9d92041..367fed7 100644
+--- a/scripts/Makefile.dtbinst
++++ b/scripts/Makefile.dtbinst
+@@ -22,8 +22,18 @@ quiet_cmd_dtb_install = INSTALL $@
+ $(dst)/%: $(obj)/%
+ 	$(call cmd,dtb_install)
+ 
++$(dst)/%.scr: $(obj)/%.scr
++	$(call cmd,dtb_install)
++
++$(dst)/README.%-overlays: $(obj)/README.%-overlays
++	$(call cmd,dtb_install)
++
+ dtbs := $(patsubst $(obj)/%,%,$(call read-file, $(obj)/dtbs-list))
+ 
++scr-files := $(addprefix $(dst)/, $(scr-y))
++dtbotxt-files := $(addprefix $(dst)/, $(dtbotxt-y))
++dtbo-files := $(addprefix $(dst)/, $(dtbo-y))
++
+ ifdef CONFIG_ARCH_WANT_FLAT_DTB_INSTALL
+ 
+ define gen_install_rules
+@@ -37,7 +47,7 @@ dtbs := $(notdir $(dtbs))
+ 
+ endif # CONFIG_ARCH_WANT_FLAT_DTB_INSTALL
+ 
+-__dtbs_install: $(addprefix $(dst)/, $(dtbs))
++__dtbs_install: $(addprefix $(dst)/, $(dtbs)) $(scr-files) $(dtbotxt-files) $(dtbo-files)
+ 	@:
+ 
+ .PHONY: $(PHONY)
+diff --git a/scripts/Makefile.dtbs b/scripts/Makefile.dtbs
+index c4e4663..aac8152 100644
+--- a/scripts/Makefile.dtbs
++++ b/scripts/Makefile.dtbs
+@@ -26,6 +26,12 @@ real-dtb-y      := $(addprefix $(obj)/, $(real-dtb-y))
+ always-y        += $(dtb-y)
+ targets         += $(real-dtb-y)
+ 
++# Add overlay fixup script targets
++scr-y           := $(addprefix $(obj)/, $(scr-y))
++dtbotxt-y       := $(addprefix $(obj)/, $(dtbotxt-y))
++dtbo-y          := $(addprefix $(obj)/, $(dtbo-y))
++always-y        += $(scr-y) $(dtbotxt-y) $(dtbo-y)
++
+ # dtbs-list
+ # ---------------------------------------------------------------------------
+ 
+@@ -117,7 +123,8 @@ DTC_FLAGS += -Wnode_name_chars_strict \
+              -Wunique_unit_address
+ endif
+ 
+-DTC_FLAGS += $(DTC_FLAGS_$(target-stem))
++DTC_FLAGS += $(DTC_FLAGS_$(target-stem)) \
++	-@
+ 
+ # Set -@ if the target is a base DTB that overlay is applied onto
+ DTC_FLAGS += $(if $(filter $(patsubst $(obj)/%,%,$@), $(base-dtb-y)), -@)
+@@ -142,6 +149,12 @@ $(obj)/%.dtb: $(obj)/%.dts $(DTC) $(DT_TMP_SCHEMA) FORCE
+ $(obj)/%.dtbo: $(src)/%.dtso $(DTC) FORCE
+ 	$(call if_changed_dep,dtc)
+ 
++quiet_cmd_scr = MKIMAGE $@
++	cmd_scr = mkimage -C none -A $(ARCH) -T script -d $< $@
++
++$(obj)/%.scr: $(src)/%.scr-cmd FORCE
++	$(call if_changed,scr)
++
+ # targets
+ # ---------------------------------------------------------------------------
+ 
+-- 
+2.43.0
+

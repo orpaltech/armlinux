@@ -22,7 +22,12 @@ do
   git -C $DST_DIR add $filen
 done
 
-git -C $DST_DIR commit -m "${COMMENT}"
+# Creates a dynamic flag array: if COMMENT2 has text, it becomes (-m "text"), otherwise it's empty
+ARGS=( -m "${COMMENT}" )
+[ -n "${COMMENT2}" ] && ARGS+=( -m "${COMMENT2}" )
+
+# Execute the commit with the dynamic argument array
+git -C $DST_DIR commit "${ARGS[@]}"
 
 rm -f *.patch
 

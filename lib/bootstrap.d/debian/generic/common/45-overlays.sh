@@ -30,11 +30,12 @@ install_overlays()
 			echo "Installing ${BUILD_OVERLAY_DIR}/${README_FILE}"
 			install_readonly "${BUILD_OVERLAY_DIR}/${README_FILE}" "${DEST_OVERLAY_DIR}/${README_FILE}"
 		fi
+		echo "[+] Done."
 	elif [ -d $BUILD_OVERLAY_DIR ] ; then
-		echo "WARNING: Directory ${BUILD_OVERLAY_DIR} exists but 0 overlays found"
+		echo "[+] WARNING: Directory ${BUILD_OVERLAY_DIR} exists but 0 overlays found"
 
 	else
-		echo "No overlays found, skip"
+		echo "[+] No overlays found, skip"
 	fi
 }
 

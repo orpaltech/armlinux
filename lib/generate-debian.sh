@@ -13,19 +13,19 @@
 # as published by the Free Software Foundation; either version 2
 # of the License, or (at your option) any later version.
 #
-# Copyright (C) 2013-2025 ORPAL Technology, Inc.
+# Copyright (C) 2013-2026 ORPAL Technology, Inc.
 #
 ########################################################################
 
 
 # Are we running as root?
 if [ "$(id -u)" -ne "0" ] ; then
-  echo "error: script must be executed with root privileges!"
+  echo "error: script must be executed with root privileges!" >&2
   exit 1
 fi
 
 if [ -z "${CONFIG}" ] ; then
-  echo "error: no config specified!"
+  echo "error: no config specified!" >&2
   exit 1
 fi
 
@@ -39,7 +39,7 @@ _BOARD_="${BOARD}"
 _CLEAN_="${CLEAN}"
 
 if [ ! -f ${ARMLINUX_CONF} ] ; then
-  echo "error: config file not found!"
+  echo "error: config file not found!" >&2
   exit 1
 fi
 . ${ARMLINUX_CONF}
@@ -58,32 +58,34 @@ EXTRADIR=${BUILD_EXTRA_DIR:="${BASEDIR}/extra"}
 VERSION=${PRODUCT_VERSION}
 
 if [ -z "${BOARD}" ] ; then
-  echo "error: board must be specified!"
+  echo "error: board must be specified!" >&2
   exit 1
 fi
 if [ ! -f "${BOARD_CONF}" ] ; then
-  echo "error: board ${BOARD} is not supported!"
+  echo "error: board ${BOARD} is not supported!" >&2
   exit 1
 fi
 
 if [ ! -d "${EXTRADIR}" ] ; then
-  echo "error: directory '${EXTRADIR}' not found!"
+  echo "error: directory '${EXTRADIR}' not found!" >&2
   exit 1
 fi
 
 # Check if scripts exist
 if [ ! -r "${LIBDIR}/functions.sh" ] ; then
-  echo "error: required script 'functions.sh' not found!"
+  echo "error: required script 'functions.sh' not found!" >&2
   exit 1
 fi
 if [ ! -r "${LIBDIR}/common.sh" ] ; then
-  echo "error: required script 'common.sh' not found!"
+  echo "error: required script 'common.sh' not found!" >&2
   exit 1
 fi
 
 # Source common functions
 . ${LIBDIR}/common.sh
 . ${LIBDIR}/functions.sh
+. ${LIBDIR}/git-utils.sh
+
 # Source board configuration
 . ${BOARD_CONF}
 . ${LIBDIR}/toolchains.sh
@@ -100,9 +102,6 @@ fi
 # Introduce settings
 echo -n -e "\n#\n# Custom Settings\n#\n"
 set -x
-
-# (!!!) Use only half of CPU cores for normal build
-HOST_CPU_CORES=$((CPUINFO_NUM_CORES / 2))
 
 BOOTLOADER="${BOOTLOADER}"
 
@@ -178,12 +177,12 @@ KERNEL_INSTALL_HEADERS=${KERNEL_INSTALL_HEADERS:="yes"}
 KERNEL_INSTALL_SOURCE=${KERNEL_INSTALL_SOURCE:="no"}
 
 # Reduce disk usage settings
-REDUCE_APT=${REDUCE_APT:="yes"}
-REDUCE_DOC=${REDUCE_DOC:="yes"}
-REDUCE_MAN=${REDUCE_MAN:="yes"}
-REDUCE_BASH=${REDUCE_BASH:="no"}
-REDUCE_HWDB=${REDUCE_HWDB:="yes"}
-REDUCE_LOCALE=${REDUCE_LOCALE:="yes"}
+REDUCE_APT=${REDUCE_APT:="y"}
+REDUCE_DOC=${REDUCE_DOC:="y"}
+REDUCE_MAN=${REDUCE_MAN:="y"}
+REDUCE_BASH=${REDUCE_BASH:="n"}
+REDUCE_HWDB=${REDUCE_HWDB:="y"}
+REDUCE_LOCALE=${REDUCE_LOCALE:="y"}
 
 SWAP_SIZE_MB=${SWAP_SIZE_MB:="200"}
 
@@ -204,13 +203,13 @@ CUSTOM_D="${LIBDIR}/custom.d/debian"
 
 # Check if ./bootstrap.d directory exists
 if [ ! -d "${BOOTSTRAP_D}" ] ; then
-  echo "error: 'bootstrap.d' required directory not found!"
+  echo "error: 'bootstrap.d' required directory not found!" >&2
   exit 1
 fi
 
 # Check if ./files directory exists
 if [ ! -d "${FILES_D}" ] ; then
-  echo "error: 'files' required directory not found!"
+  echo "error: 'files' required directory not found!" >&2
   exit 1
 fi
 
@@ -220,25 +219,25 @@ BOOT_DIR="${R}${TARGET_BOOT_DIR}"
 
 # Fail early: Is kernel ready?
 if [ ! -e "${KERNEL_SOURCE_DIR}/arch/${KERNEL_ARCH}/boot/${KERNEL_IMAGE_FILE}" ] ; then
-  echo "error: cannot proceed: Linux kernel must be precompiled"
+  echo "error: cannot proceed: Linux kernel must be precompiled" >&2
   exit 1
 fi
 
 # Fail early: Is u-boot ready?
 if [ "${BOOTLOADER}" = uboot ] && [ ! -e "${UBOOT_SOURCE_DIR}/u-boot.bin" ] ; then
-  echo "error: cannot proceed: U-Boot must be precompiled"
+  echo "error: cannot proceed: U-Boot must be precompiled" >&2
   exit 1
 fi
 
 # Check if specified CHROOT_SCRIPTS directory exists
 if [ -n "${CHROOT_SCRIPTS}" ] && [ ! -d "${CHROOT_SCRIPTS}" ] ; then
-   echo "error: ${CHROOT_SCRIPTS} specified directory not found (CHROOT_SCRIPTS)!"
+   echo "error: ${CHROOT_SCRIPTS} specified directory not found (CHROOT_SCRIPTS)!" >&2
    exit 1
 fi
 
 # Don't clobber an old build
 if [ -e "${BUILDDIR}" ] ; then
-  echo "error: directory ${BUILDDIR} already exists, not proceeding"
+  echo "error: directory ${BUILDDIR} already exists, not proceeding" >&2
   exit 1
 fi
 
@@ -248,7 +247,7 @@ mkdir -p "${R}"
 
 # Check if build directory has enough of free disk space >512MB
 if [ "$(df --output=avail ${BUILDDIR} | sed "1d")" -le "524288" ] ; then
-  echo "error: ${BUILDDIR} not enough space left to generate the output image!"
+  echo "error: ${BUILDDIR} not enough space left to generate the output image!" >&2
   exit 1
 fi
 
@@ -307,7 +306,6 @@ cleanup()
   trap - 0 1 2 3 6
 }
 
-
 ########################################################################
 set -e
 
@@ -339,18 +337,19 @@ set +e
 APT_INCLUDES=
 APT_EXCLUDES=
 
-if [ -f ${FILES_DIR}/debootstrap/includes/debian ] ; then
-  readarray -t apt_includes < ${FILES_DIR}/debootstrap/includes/debian
-  printf -v APT_INCLUDES '%s,' "${apt_includes[@]}"
-  APT_INCLUDES=${APT_INCLUDES%,}
-fi
+apt_include_pkgs=()
+for f in "${FILES_DIR}/debootstrap/includes/debian" "${FILES_DIR}/debootstrap/includes/${DEBIAN_RELEASE}"; do
+  [ -f "$f" ] && readarray -t tmp_array < "$f" && apt_include_pkgs+=("${tmp_array[@]}")
+done
+printf -v APT_INCLUDES '%s,' "${apt_include_pkgs[@]}"
+APT_INCLUDES=${APT_INCLUDES%,}
 
-# read exclude file (if present)
-if [ -f ${FILES_DIR}/debootstrap/excludes/debian ] ; then
-  readarray -t apt_excludes < ${FILES_DIR}/debootstrap/excludes/debian
-  printf -v APT_EXCLUDES '%s,' "${apt_excludes[@]}"
-  APT_EXCLUDES=${APT_EXCLUDES%,}
-fi
+apt_exclude_pkgs=()
+for f in "${FILES_DIR}/debootstrap/excludes/debian" "${FILES_DIR}/debootstrap/excludes/${DEBIAN_RELEASE}"; do
+  [ -f "$f" ] && readarray -t tmp_array < "$f" && apt_exclude_pkgs+=("${tmp_array[@]}")
+done
+printf -v APT_EXCLUDES '%s,' "${apt_exclude_pkgs[@]}"
+APT_EXCLUDES=${APT_EXCLUDES%,}
 
 # Inclduee additional packages, as specified in config file
 if [ -n "${APT_CONFIG_INCLUDES}" ] ; then
@@ -429,7 +428,7 @@ if is_true "${ENABLE_SSHD}"; then
 fi
 
 if is_true "${ENABLE_BTH}"; then
-  APT_INCLUDES="bluez,bluez-tools,libreadline-dev,libdw-dev,libbluetooth-dev,libsbc-dev,libbsd-dev,${APT_INCLUDES}"
+  APT_INCLUDES="upower,bluez,bluez-tools,libreadline-dev,libdw-dev,libbluetooth-dev,libsbc-dev,libbsd-dev,${APT_INCLUDES}"
 fi
 
 if is_true "${ENABLE_MESA}"; then
@@ -447,15 +446,17 @@ set -e
 copy_custom_files "${BOOTSTRAP_D}/generic"   "${BOOTSTRAP_DIR}" ".sh"
 copy_custom_files "${BOOTSTRAP_D}/${CONFIG}" "${BOOTSTRAP_DIR}" ".sh"
 
-# Execute bootstrap scripts
 num_files=$(count_files "${BOOTSTRAP_DIR}/*.sh")
 if [ ${num_files} -gt 0 ] ; then
   # Execute bootstrap scripts
   for SCRIPT in ${BOOTSTRAP_DIR}/*.sh; do
-    head -n 3 ${SCRIPT}
-    set -e
-    . ${SCRIPT}
+    head -n 3 "${SCRIPT}"
     set +e
+    . ${SCRIPT}
+    if [ $? -ne 0 ]; then
+        echo "error: bootstrap script ${SCRIPT} failed" >&2
+        exit ${script_rc}
+    fi
   done
 fi
 
@@ -476,15 +477,17 @@ if [ -d "${CUSTOM_D}" ] ; then
 
   num_files=$(count_files "${CUSTOM_DIR}/*.sh")
   if [ ${num_files} -gt 0 ] ; then
-    # Execute custom bootstrap scripts
-    for SCRIPT in $CUSTOM_DIR/*.sh; do
-      head -n 3 ${SCRIPT}
-      set -e
-      . ${SCRIPT}
+    # Execute custom scripts
+    for SCRIPT in ${CUSTOM_DIR}/*.sh; do
+      head -n 3 "${SCRIPT}"
       set +e
+      . ${SCRIPT}
+      if [ $? -ne 0 ]; then
+        echo "error: custom script ${SCRIPT} failed" >&2
+        exit ${script_rc}
+      fi
     done
   fi
-
 
   # Execute custom scripts in chroot
   if [ ${num_chroot_files} -gt 0 ] ; then

@@ -1,17 +1,8 @@
 #
 # Setup SSH packages
 #
-
-LIBXCRYPT_REPO_URL="https://github.com/besser82/libxcrypt.git"
-LIBXCRYPT_VERSION=4.5.2
-LIBXCRYPT_BRANCH=master
-LIBXCRYPT_TAG="v${LIBXCRYPT_VERSION}"
-LIBXCRYPT_SRC_DIR=${EXTRADIR}/libxcrypt
-LIBXCRYPT_BUILD_DIR=${LIBXCRYPT_SRC_DIR}/${BB_BUILD_OUT}
-LIBXCRYPT_REBUILD=yes
-
 OPENSSH_REPO_URL="https://github.com/openssh/openssh-portable.git"
-OPENSSH_VERSION=10_2_P1
+OPENSSH_VERSION=10_6_P2
 OPENSSH_BRANCH=master
 OPENSSH_TAG="V_${OPENSSH_VERSION}"
 OPENSSH_SRC_DIR=${EXTRADIR}/openssh-portable
@@ -19,8 +10,8 @@ OPENSSH_BUILD_DIR=${OPENSSH_SRC_DIR}/${BB_BUILD_OUT}
 OPENSSH_REBUILD=yes
 
 DROPBEAR_REPO_URL="https://github.com/mkj/dropbear.git"
-DROPBEAR_VERSION=2025.88
-DROPBEAR_BRANCH=master
+DROPBEAR_VERSION=2026.91
+DROPBEAR_BRANCH=main
 DROPBEAR_TAG="DROPBEAR_${DROPBEAR_VERSION}"
 DROPBEAR_SRC_DIR=${EXTRADIR}/dropbear
 DROPBEAR_BUILD_DIR=${DROPBEAR_SRC_DIR}/${BB_BUILD_OUT}
@@ -34,43 +25,6 @@ SOURCE_NAME=$(basename ${BASH_SOURCE[0]})
 #
 # ############ helper functions ##############
 #
-
-libxcrypt_install()
-{
-    # build libxcrypt
-    PKG_FORCE_CLEAN="${LIBXCRYPT_REBUILD}" \
-	update_src_pkg "libxcrypt" \
-                    $LIBXCRYPT_VERSION \
-                    $LIBXCRYPT_SRC_DIR \
-                    $LIBXCRYPT_REPO_URL \
-                    $LIBXCRYPT_BRANCH \
-                    $LIBXCRYPT_TAG
-
-    cd ${LIBXCRYPT_SRC_DIR}
-    autoreconf --install
-
-    mkdir -p ${LIBXCRYPT_BUILD_DIR}
-    cd ${LIBXCRYPT_BUILD_DIR}/
-
-    CC=${BB_GCC} CXX=${BB_CXX} NM=${BB_NM} OBJDUMP=${BB_OBJDUMP} STRIP=${BB_STRIP} RANLIB=${BB_RANLIB} AR=${BB_AR} \
-    MAKEINFO=/bin/true \
-	../configure --host=${BB_PLATFORM} \
-		--srcdir=${LIBXCRYPT_SRC_DIR} \
-		--prefix=/
-
-    echo "${SOURCE_NAME}: Make libxcrypt ..."
-
-    chrt -i 0 make -s -j${HOST_CPU_CORES}
-    [ $? -eq 0 ] || exit $?;
-
-    echo "${SOURCE_NAME}: Done."
-    echo "${SOURCE_NAME}: Deploy libxcrypt to ${R} ..."
-
-    make  install DESTDIR=${R}
-    [ $? -eq 0 ] || exit $?;
-
-    echo "${SOURCE_NAME}: Done."
-}
 
 install_ssh_key()
 {
@@ -140,12 +94,13 @@ dropbear_install()
     cd ${DROPBEAR_BUILD_DIR}/
 
     CC=${BB_GCC} CXX=${BB_CXX} NM=${BB_NM} OBJDUMP=${BB_OBJDUMP} STRIP=${BB_STRIP} RANLIB=${BB_RANLIB} AR=${BB_AR} \
-    LDFLAGS="-Wl,--gc-sections -lz -L${R}/usr/lib -Wl,--rpath=/usr/lib" \
-    CFLAGS="-ffunction-sections -fdata-sections -I${R}/usr/include" \
+    CPPFLAGS="-I${R}/usr/include" \
+    CFLAGS="-Os -ffunction-sections -fdata-sections" \
+    LDFLAGS="-Wl,--gc-sections -L${R}/usr/lib -Wl,--rpath=/usr/lib" \
     MAKEINFO=/bin/true \
-	../configure --host=${BB_PLATFORM} \
-		--srcdir=${DROPBEAR_SRC_DIR} \
-		--prefix=/
+        ../configure --host=${BB_PLATFORM} \
+                --srcdir=${DROPBEAR_SRC_DIR} \
+                --prefix=/
 
     echo "${SOURCE_NAME}: Make dropbear ..."
 
@@ -241,8 +196,6 @@ openssh_install()
 #
 
 if [ "${ENABLE_SSHD}" = yes ] ; then
-
-    libxcrypt_install
 
     dropbear_install
 

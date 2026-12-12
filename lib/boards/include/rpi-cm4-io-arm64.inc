@@ -1,8 +1,8 @@
+source "${LIBDIR}/boards/include/rpi64.inc"
+
 #
 # RaspberryPi CM4 aarch64 configuration
 #
-source "${BASH_SOURCE%/*}/rpi64.inc"
-
 BOARD_URL="https://www.raspberrypi.com/products/compute-module-4/"
 
 SOC_NAME="Broadcom BCM2711"

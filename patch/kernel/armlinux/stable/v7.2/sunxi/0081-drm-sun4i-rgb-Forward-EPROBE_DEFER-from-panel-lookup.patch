@@ -1,0 +1,38 @@
+From cfef278e904b0e48392f90350b33e244ebd30d51 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Thu, 10 Sep 2026 18:23:09 +0300
+Subject: [PATCH] drm/sun4i: rgb: Forward EPROBE_DEFER from panel lookup
+
+During early system initialization, sun4i_tcon_probe successfully checks
+for deferred probing when querying downstream display panel endpoints. However,
+during the subsequent master component binding stage, sun4i_rgb_init invokes
+drm_of_find_panel_or_bridge to resolve runtime endpoints.
+
+If a panel driver undergoes a temporary runtime synchronization delay at this moment,
+drm_of_find_panel_or_bridge returns -EPROBE_DEFER.
+
+Fix this by explicitly checking for -EPROBE_DEFER inside sun4i_rgb_init and
+forwarding the status code to the parent framework, allowing the master
+component pipeline binder to safely roll back and retry later.
+---
+ drivers/gpu/drm/sun4i/sun4i_rgb.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/drivers/gpu/drm/sun4i/sun4i_rgb.c b/drivers/gpu/drm/sun4i/sun4i_rgb.c
+index dfb6acc..4f5f3bb 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_rgb.c
++++ b/drivers/gpu/drm/sun4i/sun4i_rgb.c
+@@ -200,6 +200,10 @@ int sun4i_rgb_init(struct drm_device *drm, struct sun4i_tcon *tcon)
+ 
+ 	ret = drm_of_find_panel_or_bridge(tcon->dev->of_node, 1, 0,
+ 					  &rgb->panel, &rgb->bridge);
++	if (ret == -EPROBE_DEFER) {
++		dev_info(drm->dev, "Panel or bridge not ready yet, deferring RGB init\n");
++		return ret;
++	}
+ 	if (ret) {
+ 		dev_info(drm->dev, "No panel or bridge found... RGB output disabled\n");
+ 		return 0;
+-- 
+2.43.0
+

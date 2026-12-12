@@ -25,7 +25,7 @@ cifs-utils
 dbus
 gnupg
 jq
-lsb-release-minimal
+libpam-systemd
 network-manager
 nfs-common
 systemd-journal-remote
@@ -37,7 +37,6 @@ libpng-dev
 libjpeg-dev
 libtiff5-dev
 libfontconfig1-dev
-libfreetype6-dev
 libharfbuzz-dev
 libicu-dev
 libudev-dev

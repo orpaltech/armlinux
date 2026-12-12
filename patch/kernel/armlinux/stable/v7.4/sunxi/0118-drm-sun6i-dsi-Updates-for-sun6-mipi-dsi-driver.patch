@@ -1,0 +1,37 @@
+From 9d8c87ec94097dcabfa4ddb5517a3f5ff1a35458 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Fri, 4 Dec 2026 12:02:53 +0300
+Subject: [PATCH] drm/sun6i: dsi: Updates for sun6-mipi-dsi driver
+
+---
+ drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c b/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
+index c4e3a2a..52b972e 100644
+--- a/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
++++ b/drivers/gpu/drm/sun4i/sun6i_mipi_dsi.c
+@@ -720,6 +720,7 @@ static void sun6i_dsi_encoder_enable(struct drm_encoder *encoder)
+ 	struct mipi_dsi_device *device = dsi->device;
+ 	union phy_configure_opts opts = { };
+ 	struct phy_configure_opts_mipi_dphy *cfg = &opts.mipi_dphy;
++	u32 val;
+ 	u16 delay;
+ 	int err;
+ 
+@@ -737,8 +738,10 @@ static void sun6i_dsi_encoder_enable(struct drm_encoder *encoder)
+ 	 */
+ 	regmap_write(dsi->regs, SUN6I_DSI_CTL_REG, SUN6I_DSI_CTL_EN);
+ 
+-	regmap_write(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG,
+-		     SUN6I_DSI_BASIC_CTL0_ECC_EN | SUN6I_DSI_BASIC_CTL0_CRC_EN);
++	val = SUN6I_DSI_BASIC_CTL0_ECC_EN | SUN6I_DSI_BASIC_CTL0_CRC_EN;
++	if (!(device->mode_flags & MIPI_DSI_MODE_NO_EOT_PACKET))
++		val |= SUN6I_DSI_BASIC_CTL0_HS_EOTP_EN;
++	regmap_write(dsi->regs, SUN6I_DSI_BASIC_CTL0_REG, val);
+ 
+ 	regmap_write(dsi->regs, SUN6I_DSI_TRANS_START_REG, 10);
+ 	regmap_write(dsi->regs, SUN6I_DSI_TRANS_ZERO_REG, 0);
+-- 
+2.53.0
+

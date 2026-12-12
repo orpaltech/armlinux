@@ -16,8 +16,7 @@ SOURCE_NAME=$(basename ${BASH_SOURCE[0]})
 # ############ helper functions ##############
 #
 
-wregdb_install()
-{
+wregdb_install() {
     mkdir -p ${WREGDB_BASE_DIR}
 
     if [ ! -d ${WREGDB_SRC_DIR} ] || [ "${WREGDB_FORCE_UPDATE}" = yes ] ; then

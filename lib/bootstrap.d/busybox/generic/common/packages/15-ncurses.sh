@@ -1,5 +1,5 @@
-NCURSES_VERSION=6.5
-NCURSES_TAR_FILE="ncurses-6.5.tar.gz"
+NCURSES_VERSION=6.6
+NCURSES_TAR_FILE="ncurses-${NCURSES_VERSION}.tar.gz"
 NCURSES_TAR_URL="https://ftp.gnu.org/gnu/ncurses/${NCURSES_TAR_FILE}"
 NCURSES_BASE_DIR=${EXTRADIR}/libncurses
 NCURSES_SRC_DIR=${NCURSES_BASE_DIR}/${NCURSES_VERSION}
@@ -7,8 +7,7 @@ NCURSES_BUILD_DIR=${NCURSES_SRC_DIR}/${BB_BUILD_OUT}
 NCURSES_FORCE_REBUILD=yes
 
 
-ncurses_install()
-{
+ncurses_install() {
     local PKG_NAME=${1:-"ncurses"}
 
     mkdir -p ${NCURSES_BASE_DIR}
@@ -27,7 +26,7 @@ ncurses_install()
         echo "Done."
     fi
 
-    if [ "${NCURSES_FORCE_REBUILD}" = yes ] ; then
+    if is_true "${NCURSES_FORCE_REBUILD}" ; then
         rm -rf ${NCURSES_BUILD_DIR}
     fi
 

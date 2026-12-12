@@ -1,16 +1,16 @@
-From 2b54fd61b0b389179495e547b32ee555f7ef5bbc Mon Sep 17 00:00:00 2001
-From: Sergey <ssuloev@orpaltech.com>
-Date: Sat, 17 May 2025 00:15:35 +0300
+From 47c108270afed740d63601645a3fb84b892429bf Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Sun, 25 Oct 2026 20:56:40 +0300
 Subject: [PATCH] ASoC: Add support for ORPALTECH AA-PI soundcard
 
 ---
  sound/soc/bcm/Kconfig              |   8 +
  sound/soc/bcm/Makefile             |   8 +-
- sound/soc/bcm/orpal-aapi-sound.c   | 330 +++++++++++++++++++++++++++++
+ sound/soc/bcm/orpal-aapi-sound.c   | 331 +++++++++++++++++++++++++++++
  sound/soc/sunxi/Kconfig            |   8 +
  sound/soc/sunxi/Makefile           |   5 +
- sound/soc/sunxi/orpal-aapi-sound.c | 330 +++++++++++++++++++++++++++++
- 6 files changed, 688 insertions(+), 1 deletion(-)
+ sound/soc/sunxi/orpal-aapi-sound.c | 331 +++++++++++++++++++++++++++++
+ 6 files changed, 690 insertions(+), 1 deletion(-)
  create mode 100644 sound/soc/bcm/orpal-aapi-sound.c
  create mode 100644 sound/soc/sunxi/orpal-aapi-sound.c
 
@@ -49,17 +49,14 @@ index 0c1325a..15410e4 100644
 +endif
 diff --git a/sound/soc/bcm/orpal-aapi-sound.c b/sound/soc/bcm/orpal-aapi-sound.c
 new file mode 100644
-index 0000000..c6bd548
+index 0000000..dd90a32
 --- /dev/null
 +++ b/sound/soc/bcm/orpal-aapi-sound.c
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,331 @@
 +/*
 + * ASoC Driver for ORPALTECH AA-PI Soundcard (capture mode only).
 + *
-+ *  Created on:	15-Apr-2018
-+ *  Created by:	Sergey Suloev <ssuloev@orpaltech.ru>
-+ *
-+ * Copyright (C) 2013-2025 ORPAL Technology, Inc.
++ * Copyright (C) 2013-2026 ORPAL Technology, Inc.
 + *
 + * This program is free software; you can redistribute it and/or modify
 + * it under the terms of the GNU General Public License as published by
@@ -71,6 +68,7 @@ index 0000000..c6bd548
 +
 +#include <linux/module.h>
 +#include <linux/types.h>
++#include <linux/of.h>
 +
 +#include <sound/core.h>
 +#include <sound/soc.h>
@@ -79,7 +77,7 @@ index 0000000..c6bd548
 +
 +#include "../codecs/wm8731.h"
 +
-+
++#define SYSCLK_DYNAMIC	(-1)
 +
 +static const unsigned int aapi_sound_rates[] = { 48000, 96000 };
 +static const unsigned int aapi_sound_channels[] = { 2 };
@@ -94,14 +92,14 @@ index 0000000..c6bd548
 +	.count	= ARRAY_SIZE(aapi_sound_channels),
 +};
 +
-+struct aapi_sound_card_quirks {
-+	const char	*codec_dai_name;
-+	int	codec_clk_id;
++struct aapi_sound_card_profile {
++	const char *codec_dai_name;
++	int	sysclk_id;
 +	u32	bclk_ratio;
 +};
 +
 +struct aapi_sound_drvdata {
-+	int	codec_clk_id;
++	int	sysclk_id;
 +	u32	sysclk_freq;
 +	u32	bclk_ratio;
 +};
@@ -154,14 +152,33 @@ index 0000000..c6bd548
 +	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 +	struct snd_soc_card *card = rtd->card;
 +	struct aapi_sound_drvdata *drvdata = snd_soc_card_get_drvdata(card);
++	unsigned int rate = params_rate(params);
 +	u32 sysclk;
 +	int clk_id;
 +	int ret;
 +
 +	dev_dbg(card->dev, "%s: enter\n", __func__);
 +
-+	sysclk = drvdata->sysclk_freq;
-+	clk_id = drvdata->codec_clk_id;
++	clk_id = drvdata->sysclk_id;
++
++	/*
++	 * If clk_id is negative, it's our implicit architectural marker
++	 * that we are running the dynamic clock subsystem
++	 */
++	if (clk_id < 0) {
++		struct device_node *codec_np = codec_dai->dev->of_node;
++		u32 ratio = 512; /* Default hardware ratio fallback */
++
++		if (codec_np) {
++			of_property_read_u32(codec_np, "sysclk-ratio", &ratio);
++		}
++		sysclk = rate * ratio;
++		dev_dbg(card->dev, "Dynamic Mode (clk_id < 0) -> Rate: %u, Ratio: %u, Sysclk: %u Hz\n",
++			rate, ratio, sysclk);
++	} else {
++		/* Otherwise, pull the static frequency loaded during probe initialization */
++		sysclk = drvdata->sysclk_freq;
++	}
 +
 +	if (!sysclk) {
 +		dev_err(card->dev, "Invalid SYSCLK freq\n");
@@ -171,21 +188,17 @@ index 0000000..c6bd548
 +	if (clk_id < 0) {
 +		dev_dbg(card->dev, "Set codec SYSCLK.. Not requested.\n");
 +	} else {
-+		/* Set codec sysclk */
-+		ret = snd_soc_dai_set_sysclk(codec_dai, clk_id, sysclk,
-+					SND_SOC_CLOCK_IN);
++		/* Set codec sysclk (Only for static layouts like the WM8731) */
++		ret = snd_soc_dai_set_sysclk(codec_dai, clk_id, sysclk, SND_SOC_CLOCK_IN);
 +		if (ret) {
-+			dev_err(card->dev,
-+				"Failed to set codec SYSCLK by id=%d\n",
-+				clk_id);
++			dev_err(card->dev, "Failed to set codec SYSCLK by id=%d\n", clk_id);
 +			return ret;
 +		}
 +
-+		dev_dbg(card->dev, "Set codec SYSCLK.. OK: freq=%d, id=%d\n",
-+			sysclk, clk_id);
++		dev_dbg(card->dev, "Set codec SYSCLK.. OK: freq=%d, id=%d\n", sysclk, clk_id);
 +	}
 +
-+	/* Set I2S sysclk */
++	/* Set I2S sysclk - Ensures sun4i-i2s validation parameters are populated */
 +	ret = snd_soc_dai_set_sysclk(cpu_dai, 0, sysclk, SND_SOC_CLOCK_OUT);
 +	if (ret) {
 +		dev_err(card->dev, "Failed to set I2S SYSCLK: %d\n", ret);
@@ -193,8 +206,7 @@ index 0000000..c6bd548
 +	}
 +
 +	if (drvdata->bclk_ratio) {
-+		dev_dbg(card->dev, "Set BCLK/Fs fixed ratio to %d..\n",
-+			drvdata->bclk_ratio);
++		dev_dbg(card->dev, "Set BCLK/Fs fixed ratio to %d..\n", drvdata->bclk_ratio);
 +
 +		/* Set BCLK/Fs fixed ratio */
 +		ret = snd_soc_dai_set_bclk_ratio(cpu_dai, drvdata->bclk_ratio);
@@ -231,7 +243,7 @@ index 0000000..c6bd548
 +	struct snd_soc_dai_link *dai;
 +	struct device_node *codec_np, *cpu_np;
 +	struct snd_soc_dai_link_component *comp;
-+	const struct aapi_sound_card_quirks *match;
++	const struct aapi_sound_card_profile *match;
 +	struct aapi_sound_drvdata *drvdata;
 +	int ret;
 +
@@ -250,14 +262,20 @@ index 0000000..c6bd548
 +	if (!drvdata)
 +		return -ENOMEM;
 +
-+	drvdata->codec_clk_id = match->codec_clk_id;
++	drvdata->sysclk_id = match->sysclk_id;
 +	drvdata->bclk_ratio = match->bclk_ratio;
 +
-+	ret = of_property_read_u32(np, "orpal,sysclk-freq",
-+				  &drvdata->sysclk_freq);
-+	if (ret < 0) {
-+		dev_err(dev, "sysclk-freq must be specified\n");
-+		return -EINVAL;
++	/*
++	 * Only look for the 'orpal,sysclk-freq' parameter if we are running
++	 * a static configuration profile (where sysclk_id >= 0).
++	 */
++	if (drvdata->sysclk_id >= 0) {
++		ret = of_property_read_u32(np, "orpal,sysclk-freq",
++					  &drvdata->sysclk_freq);
++		if (ret < 0) {
++			dev_err(dev, "sysclk-freq must be specified for static profiles\n");
++			return -EINVAL;
++		}
 +	}
 +
 +	card = devm_kzalloc(dev, sizeof(*card), GFP_KERNEL);
@@ -266,7 +284,7 @@ index 0000000..c6bd548
 +	if (!dai || !card || !comp)
 +		return -ENOMEM;
 +
-+        // Populate DAI link structure
++	// Populate DAI link structure
 +	dai->cpus	= &comp[0];
 +	dai->num_cpus	= 1;
 +	dai->codecs	= &comp[1];
@@ -274,13 +292,11 @@ index 0000000..c6bd548
 +	dai->platforms	= &comp[2];
 +	dai->num_platforms = 1;
 +
-+	dai->name	= "aapi-snd-dai";
++	dai->name = "aapi-snd-dai";
 +	dai->stream_name = "aapi-snd-pcm";
-+	dai->init	= aapi_sound_asoc_dai_init;
-+	dai->ops	= &aapi_sound_ops;
-+	dai->dai_fmt	= SND_SOC_DAIFMT_I2S
-+			| SND_SOC_DAIFMT_BP_FP
-+			| SND_SOC_DAIFMT_NB_NF;
++	dai->init = aapi_sound_asoc_dai_init;
++	dai->ops = &aapi_sound_ops;
++	dai->dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_BP_FP | SND_SOC_DAIFMT_NB_NF;
 +
 +	// Read the Device tree
 +	codec_np = of_parse_phandle(np, "orpal,audio-codec", 0);
@@ -296,7 +312,6 @@ index 0000000..c6bd548
 +	cpu_np = of_parse_phandle(np, "orpal,i2s-controller", 0);
 +	if (!cpu_np) {
 +		dev_err(dev, "i2s-controller node missing\n");
-+		of_node_put(codec_np);
 +		return -EINVAL;
 +	}
 +
@@ -310,12 +325,10 @@ index 0000000..c6bd548
 +	card->owner	= THIS_MODULE;
 +	card->dai_link	= dai;
 +	card->num_links	= 1;
-+
 +	card->dapm_widgets	= aapi_sound_widgets;
 +	card->num_dapm_widgets	= ARRAY_SIZE(aapi_sound_widgets);
 +	card->dapm_routes	= aapi_sound_routes;
 +	card->num_dapm_routes	= ARRAY_SIZE(aapi_sound_routes);
-+
 +	card->fully_routed	= true;
 +
 +	snd_soc_card_set_drvdata(card, drvdata);
@@ -329,41 +342,29 @@ index 0000000..c6bd548
 +	}
 +
 +	dev_info(dev, "%s card registered!\n", card->name);
-+
 +	return 0;
 +}
 +
-+/*
-+ * The board has an XTAL installed.
-+ * The selected XTAL freq sets the codec in the "normal" mode.
-+ * The ratio BCLK/Fs = 64 is constant if codec is master.
-+ * See spec for details.
-+ */
-+static const struct aapi_sound_card_quirks aapi_wm8731_data = {
++static const struct aapi_sound_card_profile aapi_wm8731_profile = {
 +	.codec_dai_name	= "wm8731-hifi",
-+	.codec_clk_id	= WM8731_SYSCLK_XTAL,
++	.sysclk_id	= WM8731_SYSCLK_XTAL,	/* Evaluates to 1 (>= 0: Static Mode) */
 +	.bclk_ratio	= 64,
 +};
 +
-+/*
-+ * The SYSCLK frequency is fixed in the board as (256*Fs)
-+ * The ratio BCLK/Fs = 64 is constant if codec is master.
-+ * See spec for details.
-+ */
-+static const struct aapi_sound_card_quirks aapi_pcm180x_data = {
++static const struct aapi_sound_card_profile aapi_pcm180x_profile = {
 +	.codec_dai_name	= "pcm180x-hifi",
-+	.codec_clk_id	= -1,	/* No need to set SYSCLK */
++	.sysclk_id	= SYSCLK_DYNAMIC,	/* Evaluates to -1 (< 0: Dynamic Mode Indicator) */
 +	.bclk_ratio	= 64,
 +};
 +
 +static const struct of_device_id aapi_sound_of_match[] = {
 +	{
 +		.compatible = "orpaltech,aapi-sound-wm8731",
-+		.data = &aapi_wm8731_data,
++		.data = &aapi_wm8731_profile,
 +	},
 +	{
 +		.compatible = "orpaltech,aapi-sound-pcm180x",
-+		.data = &aapi_pcm180x_data,
++		.data = &aapi_pcm180x_profile,
 +	},
 +	{ /*sentinel*/ },
 +};
@@ -415,17 +416,14 @@ index 4483fe9..7fcc90b 100644
 +endif
 diff --git a/sound/soc/sunxi/orpal-aapi-sound.c b/sound/soc/sunxi/orpal-aapi-sound.c
 new file mode 100644
-index 0000000..c6bd548
+index 0000000..dd90a32
 --- /dev/null
 +++ b/sound/soc/sunxi/orpal-aapi-sound.c
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,331 @@
 +/*
 + * ASoC Driver for ORPALTECH AA-PI Soundcard (capture mode only).
 + *
-+ *  Created on:	15-Apr-2018
-+ *  Created by:	Sergey Suloev <ssuloev@orpaltech.ru>
-+ *
-+ * Copyright (C) 2013-2025 ORPAL Technology, Inc.
++ * Copyright (C) 2013-2026 ORPAL Technology, Inc.
 + *
 + * This program is free software; you can redistribute it and/or modify
 + * it under the terms of the GNU General Public License as published by
@@ -437,6 +435,7 @@ index 0000000..c6bd548
 +
 +#include <linux/module.h>
 +#include <linux/types.h>
++#include <linux/of.h>
 +
 +#include <sound/core.h>
 +#include <sound/soc.h>
@@ -445,7 +444,7 @@ index 0000000..c6bd548
 +
 +#include "../codecs/wm8731.h"
 +
-+
++#define SYSCLK_DYNAMIC	(-1)
 +
 +static const unsigned int aapi_sound_rates[] = { 48000, 96000 };
 +static const unsigned int aapi_sound_channels[] = { 2 };
@@ -460,14 +459,14 @@ index 0000000..c6bd548
 +	.count	= ARRAY_SIZE(aapi_sound_channels),
 +};
 +
-+struct aapi_sound_card_quirks {
-+	const char	*codec_dai_name;
-+	int	codec_clk_id;
++struct aapi_sound_card_profile {
++	const char *codec_dai_name;
++	int	sysclk_id;
 +	u32	bclk_ratio;
 +};
 +
 +struct aapi_sound_drvdata {
-+	int	codec_clk_id;
++	int	sysclk_id;
 +	u32	sysclk_freq;
 +	u32	bclk_ratio;
 +};
@@ -520,14 +519,33 @@ index 0000000..c6bd548
 +	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 +	struct snd_soc_card *card = rtd->card;
 +	struct aapi_sound_drvdata *drvdata = snd_soc_card_get_drvdata(card);
++	unsigned int rate = params_rate(params);
 +	u32 sysclk;
 +	int clk_id;
 +	int ret;
 +
 +	dev_dbg(card->dev, "%s: enter\n", __func__);
 +
-+	sysclk = drvdata->sysclk_freq;
-+	clk_id = drvdata->codec_clk_id;
++	clk_id = drvdata->sysclk_id;
++
++	/*
++	 * If clk_id is negative, it's our implicit architectural marker
++	 * that we are running the dynamic clock subsystem
++	 */
++	if (clk_id < 0) {
++		struct device_node *codec_np = codec_dai->dev->of_node;
++		u32 ratio = 512; /* Default hardware ratio fallback */
++
++		if (codec_np) {
++			of_property_read_u32(codec_np, "sysclk-ratio", &ratio);
++		}
++		sysclk = rate * ratio;
++		dev_dbg(card->dev, "Dynamic Mode (clk_id < 0) -> Rate: %u, Ratio: %u, Sysclk: %u Hz\n",
++			rate, ratio, sysclk);
++	} else {
++		/* Otherwise, pull the static frequency loaded during probe initialization */
++		sysclk = drvdata->sysclk_freq;
++	}
 +
 +	if (!sysclk) {
 +		dev_err(card->dev, "Invalid SYSCLK freq\n");
@@ -537,21 +555,17 @@ index 0000000..c6bd548
 +	if (clk_id < 0) {
 +		dev_dbg(card->dev, "Set codec SYSCLK.. Not requested.\n");
 +	} else {
-+		/* Set codec sysclk */
-+		ret = snd_soc_dai_set_sysclk(codec_dai, clk_id, sysclk,
-+					SND_SOC_CLOCK_IN);
++		/* Set codec sysclk (Only for static layouts like the WM8731) */
++		ret = snd_soc_dai_set_sysclk(codec_dai, clk_id, sysclk, SND_SOC_CLOCK_IN);
 +		if (ret) {
-+			dev_err(card->dev,
-+				"Failed to set codec SYSCLK by id=%d\n",
-+				clk_id);
++			dev_err(card->dev, "Failed to set codec SYSCLK by id=%d\n", clk_id);
 +			return ret;
 +		}
 +
-+		dev_dbg(card->dev, "Set codec SYSCLK.. OK: freq=%d, id=%d\n",
-+			sysclk, clk_id);
++		dev_dbg(card->dev, "Set codec SYSCLK.. OK: freq=%d, id=%d\n", sysclk, clk_id);
 +	}
 +
-+	/* Set I2S sysclk */
++	/* Set I2S sysclk - Ensures sun4i-i2s validation parameters are populated */
 +	ret = snd_soc_dai_set_sysclk(cpu_dai, 0, sysclk, SND_SOC_CLOCK_OUT);
 +	if (ret) {
 +		dev_err(card->dev, "Failed to set I2S SYSCLK: %d\n", ret);
@@ -559,8 +573,7 @@ index 0000000..c6bd548
 +	}
 +
 +	if (drvdata->bclk_ratio) {
-+		dev_dbg(card->dev, "Set BCLK/Fs fixed ratio to %d..\n",
-+			drvdata->bclk_ratio);
++		dev_dbg(card->dev, "Set BCLK/Fs fixed ratio to %d..\n", drvdata->bclk_ratio);
 +
 +		/* Set BCLK/Fs fixed ratio */
 +		ret = snd_soc_dai_set_bclk_ratio(cpu_dai, drvdata->bclk_ratio);
@@ -597,7 +610,7 @@ index 0000000..c6bd548
 +	struct snd_soc_dai_link *dai;
 +	struct device_node *codec_np, *cpu_np;
 +	struct snd_soc_dai_link_component *comp;
-+	const struct aapi_sound_card_quirks *match;
++	const struct aapi_sound_card_profile *match;
 +	struct aapi_sound_drvdata *drvdata;
 +	int ret;
 +
@@ -616,14 +629,20 @@ index 0000000..c6bd548
 +	if (!drvdata)
 +		return -ENOMEM;
 +
-+	drvdata->codec_clk_id = match->codec_clk_id;
++	drvdata->sysclk_id = match->sysclk_id;
 +	drvdata->bclk_ratio = match->bclk_ratio;
 +
-+	ret = of_property_read_u32(np, "orpal,sysclk-freq",
-+				  &drvdata->sysclk_freq);
-+	if (ret < 0) {
-+		dev_err(dev, "sysclk-freq must be specified\n");
-+		return -EINVAL;
++	/*
++	 * Only look for the 'orpal,sysclk-freq' parameter if we are running
++	 * a static configuration profile (where sysclk_id >= 0).
++	 */
++	if (drvdata->sysclk_id >= 0) {
++		ret = of_property_read_u32(np, "orpal,sysclk-freq",
++					  &drvdata->sysclk_freq);
++		if (ret < 0) {
++			dev_err(dev, "sysclk-freq must be specified for static profiles\n");
++			return -EINVAL;
++		}
 +	}
 +
 +	card = devm_kzalloc(dev, sizeof(*card), GFP_KERNEL);
@@ -632,7 +651,7 @@ index 0000000..c6bd548
 +	if (!dai || !card || !comp)
 +		return -ENOMEM;
 +
-+        // Populate DAI link structure
++	// Populate DAI link structure
 +	dai->cpus	= &comp[0];
 +	dai->num_cpus	= 1;
 +	dai->codecs	= &comp[1];
@@ -640,13 +659,11 @@ index 0000000..c6bd548
 +	dai->platforms	= &comp[2];
 +	dai->num_platforms = 1;
 +
-+	dai->name	= "aapi-snd-dai";
++	dai->name = "aapi-snd-dai";
 +	dai->stream_name = "aapi-snd-pcm";
-+	dai->init	= aapi_sound_asoc_dai_init;
-+	dai->ops	= &aapi_sound_ops;
-+	dai->dai_fmt	= SND_SOC_DAIFMT_I2S
-+			| SND_SOC_DAIFMT_BP_FP
-+			| SND_SOC_DAIFMT_NB_NF;
++	dai->init = aapi_sound_asoc_dai_init;
++	dai->ops = &aapi_sound_ops;
++	dai->dai_fmt = SND_SOC_DAIFMT_I2S | SND_SOC_DAIFMT_BP_FP | SND_SOC_DAIFMT_NB_NF;
 +
 +	// Read the Device tree
 +	codec_np = of_parse_phandle(np, "orpal,audio-codec", 0);
@@ -662,7 +679,6 @@ index 0000000..c6bd548
 +	cpu_np = of_parse_phandle(np, "orpal,i2s-controller", 0);
 +	if (!cpu_np) {
 +		dev_err(dev, "i2s-controller node missing\n");
-+		of_node_put(codec_np);
 +		return -EINVAL;
 +	}
 +
@@ -676,12 +692,10 @@ index 0000000..c6bd548
 +	card->owner	= THIS_MODULE;
 +	card->dai_link	= dai;
 +	card->num_links	= 1;
-+
 +	card->dapm_widgets	= aapi_sound_widgets;
 +	card->num_dapm_widgets	= ARRAY_SIZE(aapi_sound_widgets);
 +	card->dapm_routes	= aapi_sound_routes;
 +	card->num_dapm_routes	= ARRAY_SIZE(aapi_sound_routes);
-+
 +	card->fully_routed	= true;
 +
 +	snd_soc_card_set_drvdata(card, drvdata);
@@ -695,41 +709,29 @@ index 0000000..c6bd548
 +	}
 +
 +	dev_info(dev, "%s card registered!\n", card->name);
-+
 +	return 0;
 +}
 +
-+/*
-+ * The board has an XTAL installed.
-+ * The selected XTAL freq sets the codec in the "normal" mode.
-+ * The ratio BCLK/Fs = 64 is constant if codec is master.
-+ * See spec for details.
-+ */
-+static const struct aapi_sound_card_quirks aapi_wm8731_data = {
++static const struct aapi_sound_card_profile aapi_wm8731_profile = {
 +	.codec_dai_name	= "wm8731-hifi",
-+	.codec_clk_id	= WM8731_SYSCLK_XTAL,
++	.sysclk_id	= WM8731_SYSCLK_XTAL,	/* Evaluates to 1 (>= 0: Static Mode) */
 +	.bclk_ratio	= 64,
 +};
 +
-+/*
-+ * The SYSCLK frequency is fixed in the board as (256*Fs)
-+ * The ratio BCLK/Fs = 64 is constant if codec is master.
-+ * See spec for details.
-+ */
-+static const struct aapi_sound_card_quirks aapi_pcm180x_data = {
++static const struct aapi_sound_card_profile aapi_pcm180x_profile = {
 +	.codec_dai_name	= "pcm180x-hifi",
-+	.codec_clk_id	= -1,	/* No need to set SYSCLK */
++	.sysclk_id	= SYSCLK_DYNAMIC,	/* Evaluates to -1 (< 0: Dynamic Mode Indicator) */
 +	.bclk_ratio	= 64,
 +};
 +
 +static const struct of_device_id aapi_sound_of_match[] = {
 +	{
 +		.compatible = "orpaltech,aapi-sound-wm8731",
-+		.data = &aapi_wm8731_data,
++		.data = &aapi_wm8731_profile,
 +	},
 +	{
 +		.compatible = "orpaltech,aapi-sound-pcm180x",
-+		.data = &aapi_pcm180x_data,
++		.data = &aapi_pcm180x_profile,
 +	},
 +	{ /*sentinel*/ },
 +};
@@ -750,5 +752,5 @@ index 0000000..c6bd548
 +MODULE_LICENSE("GPL v2");
 +MODULE_ALIAS("platform:orpal-aapi-snd");
 -- 
-2.43.0
+2.53.0
 

@@ -1,7 +1,9 @@
+build
 output
 sources
 toolchains
-patching
+patching/*
+!patching/*.sh
 logs
 test
 *.disabled
@@ -10,3 +12,4 @@ test
 *.save
 *.swp
 wlan
+github_pat

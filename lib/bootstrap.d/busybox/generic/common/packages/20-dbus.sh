@@ -1,19 +1,18 @@
 DBUS_REPO_URL="https://gitlab.freedesktop.org/dbus/dbus.git"
-DBUS_VERSION=1.16.2
+DBUS_VERSION=1.16.4
 DBUS_BRANCH=main
 DBUS_TAG="dbus-${DBUS_VERSION}"
 DBUS_SRC_DIR=${EXTRADIR}/dbus
 DBUS_BUILD_DIR=${DBUS_SRC_DIR}/${BB_BUILD_OUT}
 DBUS_REBUILD=yes
-DBUS_LIBC=gnu
 
 
-dbus_install()
-{
+dbus_install() {
     local PKG_NAME=${1:-"dbus"}
 
     # build D-BUS library
-    update_src_pkg "${PKG_NAME}" \
+    PKG_FORCE_CLEAN=${DBUS_REBUILD} \
+	update_src_pkg "${PKG_NAME}" \
                     $DBUS_VERSION \
                     $DBUS_SRC_DIR \
                     $DBUS_REPO_URL \
@@ -21,7 +20,7 @@ dbus_install()
                     $DBUS_TAG
 
 
-    if [ "${DBUS_REBUILD}" = yes ] ; then
+    if is_true "${DBUS_REBUILD}" ; then
         rm -rf ${DBUS_BUILD_DIR}
     fi
 

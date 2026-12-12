@@ -6,13 +6,12 @@ RFKILL_SRC_DIR=${RFKILL_BASE_DIR}/${RFKILL_VERSION}
 RFKILL_FORCE_UPDATE=
 
 
-rfkill_install()
-{
+rfkill_install() {
     local PKG_NAME=${1:-"rfkill"}
 
     mkdir -p ${RFKILL_BASE_DIR}
 
-    if [ ! -d ${RFKILL_SRC_DIR} ] || [ "${RFKILL_FORCE_UPDATE}" = yes ] ; then
+    if [ ! -d ${RFKILL_SRC_DIR} ] || is_true "${RFKILL_FORCE_UPDATE}" ; then
 	echo "${SOURCE_NAME}: Download ${PKG_NAME} ..."
 
 	rm -rf ${RFKILL_SRC_DIR}

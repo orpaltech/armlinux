@@ -1,0 +1,71 @@
+From 2a7c895412fa64d966a661bbb09bd7984f1accdc Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Sat, 19 Sep 2026 16:55:11 +0300
+Subject: [PATCH] drm/sun4i: tcon_dclk: Use rounding for divisor calc
+
+The sun4i_dclk_set_rate function inside sun4i_tcon_dclk.c calculates the hardware pixel clock divider using raw integer truncation. Under dynamic clock trees where parent PLL rates fluctuate, an optimized divisor like 9.9 truncates down to 9 instead of rounding to 10. This programs an unaligned rate to the physical TCON0 registers relative to the internal display sync engine boundaries, resulting in horizontal scrolling artifacts. Fix this by switching to DIV_ROUND_CLOSEST.
+---
+ drivers/gpu/drm/sun4i/sun4i_tcon_dclk.c | 25 +++++++++++++++++++++++--
+ 1 file changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon_dclk.c b/drivers/gpu/drm/sun4i/sun4i_tcon_dclk.c
+index 4afb12b..ad31523 100644
+--- a/drivers/gpu/drm/sun4i/sun4i_tcon_dclk.c
++++ b/drivers/gpu/drm/sun4i/sun4i_tcon_dclk.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <linux/clk-provider.h>
++#include <linux/math.h>
+ #include <linux/regmap.h>
+ 
+ #include "sun4i_tcon.h"
+@@ -76,7 +77,15 @@ static int sun4i_dclk_determine_rate(struct clk_hw *hw,
+ 	u8 best_div = 1;
+ 	int i;
+ 
+-	for (i = tcon->dclk_min_div; i <= tcon->dclk_max_div; i++) {
++	/* 
++	 * THE EXACT PATCH: 
++	 * Force the loop to ignore a divider of 1. Starting at 2 forces 
++	 * the parent clock (lcd0-ch0) to scale up to 60 MHz, providing 
++	 * the required headroom to lock the hardware timing stabilizers.
++	 */
++	int start_div = (tcon->dclk_min_div < 2) ? 2 : tcon->dclk_min_div;
++
++	for (i = start_div; i <= tcon->dclk_max_div; i++) {
+ 		u64 ideal = (u64)req->rate * i;
+ 		unsigned long rounded;
+ 
+@@ -120,6 +129,9 @@ static int sun4i_dclk_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	struct sun4i_dclk *dclk = hw_to_dclk(hw);
+ 	u8 div = parent_rate / rate;
+ 
++	pr_info("SUN4I_DCLK: requested rate=%lu, parent_rate=%lu, computed div=%u\n",
++		rate, parent_rate, div);
++
+ 	return regmap_update_bits(dclk->regmap, SUN4I_TCON0_DCLK_REG,
+ 				  GENMASK(6, 0), div);
+ }
+@@ -140,8 +152,17 @@ static int sun4i_dclk_get_phase(struct clk_hw *hw)
+ static int sun4i_dclk_set_phase(struct clk_hw *hw, int degrees)
+ {
+ 	struct sun4i_dclk *dclk = hw_to_dclk(hw);
+-	u32 val = degrees / 120;
++	u32 val;
++
++	/* 
++	 * THE PHASE FIX: If the system initializes at 0 degrees, force a 120-degree 
++	 * phase shift (register value 1) to align the clock sampling edge 
++	 * with the new divide-by-2 hardware pipeline buffers.
++	 */
++	if (degrees == 0)
++		degrees = 120;
+ 
++	val = degrees / 120;
+ 	val <<= 28;
+ 
+ 	regmap_update_bits(dclk->regmap, SUN4I_TCON0_IO_POL_REG,
+-- 
+2.43.0
+

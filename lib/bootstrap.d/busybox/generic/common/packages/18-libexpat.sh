@@ -1,14 +1,13 @@
 LIBEXPAT_REPO_URL="https://github.com/libexpat/libexpat.git"
-LIBEXPAT_VERSION=2_7_3
 LIBEXPAT_BRANCH=master
+LIBEXPAT_VERSION=2_10_0
 LIBEXPAT_TAG="R_${LIBEXPAT_VERSION}"
 LIBEXPAT_SRC_DIR=${EXTRADIR}/libexpat
 LIBEXPAT_BUILD_DIR=${LIBEXPAT_SRC_DIR}/expat/${BB_BUILD_OUT}
 LIBEXPAT_REBUILD=yes
 
 
-libexpat_install()
-{
+libexpat_install() {
     local PKG_NAME=${1:-"libexpat"}
 
     # build EXPAT library
@@ -20,7 +19,7 @@ libexpat_install()
                     $LIBEXPAT_BRANCH \
                     $LIBEXPAT_TAG
 
-    if [ "${LIBEXPAT_REBUILD}" = yes ] ; then
+    if is_true "${LIBEXPAT_REBUILD}" ; then
         rm -rf ${LIBEXPAT_BUILD_DIR}
     fi
 

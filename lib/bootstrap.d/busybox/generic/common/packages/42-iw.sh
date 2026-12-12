@@ -1,6 +1,6 @@
 IW_REPO_URL="https://kernel.googlesource.com/pub/scm/linux/kernel/git/jberg/iw"
 #https://git.kernel.org/pub/scm/linux/kernel/git/jberg/iw.git"
-IW_VERSION=6.9
+IW_VERSION=6.17
 IW_BRANCH=master
 IW_TAG=v${IW_VERSION}
 IW_SRC_DIR=${EXTRADIR}/jberg_iw
@@ -9,8 +9,7 @@ IW_CONDITION="ENABLE_WLAN"
 IW_REBUILD=yes
 
 
-iw_install()
-{
+iw_install() {
     local PKG_NAME=${1:-"iw"}
 
     # build iw

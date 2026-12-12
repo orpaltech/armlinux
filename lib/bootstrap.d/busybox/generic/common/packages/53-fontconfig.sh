@@ -1,5 +1,5 @@
 FONTCONFIG_REPO_URL="https://gitlab.freedesktop.org/fontconfig/fontconfig.git"
-FONTCONFIG_VERSION=2.17.1
+FONTCONFIG_VERSION=2.18.4
 FONTCONFIG_BRANCH=main
 FONTCONFIG_TAG="${FONTCONFIG_VERSION}"
 FONTCONFIG_SRC_DIR=${EXTRADIR}/fontconfig
@@ -7,8 +7,7 @@ FONTCONFIG_BUILD_DIR=${FONTCONFIG_SRC_DIR}/${BB_BUILD_OUT}
 FONTCONFIG_REBUILD=yes
 
 
-fontconfig_install()
-{
+fontconfig_install() {
     local PKG_NAME=${1:-"fontconfig"}
 
     # build fontconfig
@@ -20,7 +19,7 @@ fontconfig_install()
                     $FONTCONFIG_BRANCH \
                     $FONTCONFIG_TAG
 
-    if [ "${FONTCONFIG_REBUILD}" = yes ] ; then
+    if is_true "${FONTCONFIG_REBUILD}" ; then
         rm -rf ${FONTCONFIG_BUILD_DIR}
     fi
 

@@ -17,11 +17,10 @@ SOURCE_NAME=$(basename ${BASH_SOURCE[0]})
 # ############ helper functions ##############
 #
 
-tzdb_install()
-{
+tzdb_install() {
     mkdir -p $TZDB_BASE_DIR
 
-    if [ ! -d $TZDB_SRC_DIR ] || [ "${TZDB_FORCE_UPDATE}" = yes ] ; then
+    if [ ! -d $TZDB_SRC_DIR ] || is_true "${TZDB_FORCE_UPDATE}" ; then
         echo "${SOURCE_NAME}: Download timezone db ..."
 
         rm -rf $TZDB_SRC_DIR	$TZDB_SRC_HOST_DIR

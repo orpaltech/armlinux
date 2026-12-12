@@ -18,8 +18,7 @@
 ########################################################################
 
 
-copy_patches()
-{
+copy_patches() {
 	local patch_src_dir=$1
 	local patch_tmp_dir=$2
 	local patch_soc_dir="${patch_src_dir}/${SOC_FAMILY}"
@@ -62,8 +61,7 @@ copy_patches()
 
 #-----------------------------------------------------------------------
 
-patch_bootloader()
-{
+patch_bootloader() {
 if [ "${BOOTLOADER}" = uboot ] ; then
 
 	local patch_base_dir=${BASEDIR}/patch/u-boot/${CONFIG}/${UBOOT_REPO_NAME}
@@ -122,8 +120,7 @@ fi
 
 #-----------------------------------------------------------------------
 
-patch_kernel()
-{
+patch_kernel() {
 	local patch_base_dir=${BASEDIR}/patch/kernel/${CONFIG}/${KERNEL_REPO_NAME}
 	local patch_out_dir=${OUTPUTDIR}/patches
 

@@ -1,6 +1,6 @@
-From 414d82e5de9c416aec109f8a760895a4c60948ab Mon Sep 17 00:00:00 2001
-From: Sergey <ssuloev@orpaltech.com>
-Date: Thu, 24 Apr 2025 13:03:24 +0300
+From 63db7984cdac11f5de4bb53829ca2e7f7c2aaa21 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Tue, 30 Dec 2025 21:25:49 +0300
 Subject: [PATCH] ASoC: bcm2835: Add Audioinjector-Pi soundcard driver
 
 ---
@@ -11,10 +11,10 @@ Subject: [PATCH] ASoC: bcm2835: Add Audioinjector-Pi soundcard driver
  create mode 100644 sound/soc/bcm/audioinjector-pi-sound.c
 
 diff --git a/sound/soc/bcm/Kconfig b/sound/soc/bcm/Kconfig
-index 4218057..8280437 100644
+index de4e8a0..0589612 100644
 --- a/sound/soc/bcm/Kconfig
 +++ b/sound/soc/bcm/Kconfig
-@@ -9,6 +9,13 @@ config SND_BCM2835_SOC_I2S
+@@ -11,6 +11,13 @@ config SND_BCM2835_SOC_I2S
  	  the BCM2835 I2S interface. You will also need
  	  to select the audio interfaces to support below.
  

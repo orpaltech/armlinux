@@ -1,0 +1,57 @@
+From ae440785c254885934416dcc950f37ce717884f0 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Fri, 4 Dec 2026 23:00:12 +0300
+Subject: [PATCH] clk: sunxi-ng: a31: Reset pll-cpu on rate changes
+
+When scaling down pll-cpu on Allwinner A31/A31s (e.g., via cpufreq),
+changing the N/K/M dividers without resetting the PLL can cause the PLL
+to lock up completely, freezing the system as soon as the CPU mux
+switches back from osc24M.
+
+Add CLK_SET_RATE_UNGATE to pll_cpu_clk and register a ccu_pll_nb
+notifier before sun6i_a31_cpu_nb so pll-cpu is gated, ungated, and
+relocked on POST_RATE_CHANGE before cpu_clk reparents back to it,
+matching sun8i-h3 and other sunxi-ng CCU drivers.
+---
+ drivers/clk/sunxi-ng/ccu-sun6i-a31.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun6i-a31.c b/drivers/clk/sunxi-ng/ccu-sun6i-a31.c
+index bab65cf..d55d210 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun6i-a31.c
++++ b/drivers/clk/sunxi-ng/ccu-sun6i-a31.c
+@@ -36,7 +36,7 @@ static SUNXI_CCU_NKM_WITH_GATE_LOCK(pll_cpu_clk, "pll-cpu",
+ 				     0, 2,	/* M */
+ 				     BIT(31),	/* gate */
+ 				     BIT(28),	/* lock */
+-				     0);
++				     CLK_SET_RATE_UNGATE);
+ 
+ /*
+  * The Audio PLL is supposed to have 4 outputs: 3 fixed factors from
+@@ -1220,6 +1220,13 @@ static const struct sunxi_ccu_desc sun6i_a31_ccu_desc = {
+ 	.num_resets	= ARRAY_SIZE(sun6i_a31_ccu_resets),
+ };
+ 
++static struct ccu_pll_nb sun6i_a31_pll_cpu_nb = {
++	.common	= &pll_cpu_clk.common,
++	/* copy from pll_cpu_clk */
++	.enable	= BIT(31),
++	.lock	= BIT(28),
++};
++
+ static struct ccu_mux_nb sun6i_a31_cpu_nb = {
+ 	.common		= &cpu_clk.common,
+ 	.cm		= &cpu_clk.mux,
+@@ -1261,6 +1268,8 @@ static int sun6i_a31_ccu_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
++	ccu_pll_notifier_register(&sun6i_a31_pll_cpu_nb);
++
+ 	ccu_mux_notifier_register(pll_cpu_clk.common.hw.clk,
+ 				  &sun6i_a31_cpu_nb);
+ 
+-- 
+2.53.0
+

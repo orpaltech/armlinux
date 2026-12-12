@@ -3,9 +3,9 @@
 #
 
 # Install and setup APT proxy configuration
-if [ -z "${APT_PROXY}" ] ; then
-  install_readonly "${FILES_DIR}/apt/10proxy" "${ETC_DIR}/apt/apt.conf.d/10proxy"
-  sed -i "s/\"\"/\"${APT_PROXY}\"/" "${ETC_DIR}/apt/apt.conf.d/10proxy"
+if [ -n "${APT_PROXY}" ] ; then
+  install_readonly "${FILES_DIR}/apt/10proxy"	${ETC_DIR}/apt/apt.conf.d/10proxy
+  sed -i "s/\"\"/\"${APT_PROXY}\"/"	${ETC_DIR}/apt/apt.conf.d/10proxy
 fi
 
 install_readonly "${FILES_DIR}/apt/${DEBIAN_RELEASE}/sources.list"	${ETC_DIR}/apt/sources.list
@@ -15,12 +15,12 @@ sed -i "s/\/deb.debian.org\//\/${APT_SERVER}\//"	${ETC_DIR}/apt/sources.list
 
 
 # Allow the installation of non-free Debian packages
-if [ "${DEBIAN_NONFREE}" = yes ] ; then
+if is_true "${DEBIAN_NONFREE}"; then
   sed -i "s/ main/ main contrib non-free non-free-firmware/"	${ETC_DIR}/apt/sources.list
 fi
 
 # Allow the installation of experimental Debian packages
-if [ "${DEBIAN_EXPERIMENTAL}" = yes ] ; then
+if is_true "${DEBIAN_EXPERIMENTAL}"; then
   printf "\ndeb http://${APT_SERVER}/debian sid main" >> ${ETC_DIR}/apt/sources.list
 fi
 

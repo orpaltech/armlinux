@@ -9,8 +9,7 @@ SOURCE_NAME=$(basename ${BASH_SOURCE[0]})
 # ############ helper functions ##############
 #
 
-set_user_passwd()
-{
+set_user_passwd() {
 	local user_name=$1
 	local password=$2
 
@@ -37,19 +36,19 @@ EOF
 #
 
 # Enable root login
-if [ "${ENABLE_ROOT}" = yes ] ; then
+if is_true "${ENABLE_ROOT}" ; then
     # set the root password
     set_user_passwd root ${PASSWORD}
 fi
 
 
 # Setup extra user
-if [ "${ENABLE_USER}" = yes ] ; then
+if is_true "${ENABLE_USER}" ; then
     chroot_exec adduser -g ${USER_NAME} -D -s /bin/sh	${USER_NAME}
 
     set_user_passwd ${USER_NAME} ${PASSWORD}
 
-    if [ "${USER_ADMIN}" = yes ] ; then
+    if is_true "${USER_ADMIN}" ; then
 	chroot_exec adduser ${USER_NAME} root
 	chroot_exec adduser ${USER_NAME} adm
     fi

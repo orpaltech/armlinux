@@ -129,7 +129,7 @@ EOF
 
 
 
-#. ./10-rootfs.sh
+. ./10-rootfs.sh
 #. ./packages/11-zlib.sh
 #. ./packages/12-ncurses.sh
 #. ./packages/25-libusb.sh
@@ -144,7 +144,7 @@ EOF
 #. ./packages/12-zstd.sh
 #. ./packages/13-lz4.sh
 #. ./packages/32-strace.sh
-. ./packages/45-wpa_supp.sh
+#. ./packages/45-wpa_supp.sh
 
 #sysklogd_install
 #libusb_install
@@ -152,4 +152,6 @@ EOF
 #zstd_install
 #strace_install
 #lz4_install
-wpa_supp_install
+#wpa_supp_install
+
+busybox_install

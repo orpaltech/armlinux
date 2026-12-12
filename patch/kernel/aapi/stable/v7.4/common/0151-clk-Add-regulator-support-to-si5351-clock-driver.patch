@@ -1,0 +1,312 @@
+From d34a0f15f9fb306e0088a64ba2765ba527e043c3 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Mon, 30 Nov 2026 21:01:15 +0300
+Subject: [PATCH] clk: Add regulator support to si5351 clock driver
+
+---
+ drivers/clk/clk-si5351.c | 122 +++++++++++++++++++++++----------------
+ 1 file changed, 72 insertions(+), 50 deletions(-)
+
+diff --git a/drivers/clk/clk-si5351.c b/drivers/clk/clk-si5351.c
+index 7a87695..87068db 100644
+--- a/drivers/clk/clk-si5351.c
++++ b/drivers/clk/clk-si5351.c
+@@ -20,6 +20,7 @@
+ #include <linux/err.h>
+ #include <linux/errno.h>
+ #include <linux/rational.h>
++#include <linux/regulator/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/of.h>
+ #include <linux/platform_data/si5351.h>
+@@ -51,6 +52,8 @@ struct si5351_driver_data {
+ 	struct i2c_client	*client;
+ 	struct regmap		*regmap;
+ 
++	struct regulator	*power;
++
+ 	struct clk		*pxtal;
+ 	const char		*pxtal_name;
+ 	struct clk_hw		xtal;
+@@ -1447,6 +1450,7 @@ MODULE_DEVICE_TABLE(i2c, si5351_i2c_ids);
+ 
+ static int si5351_i2c_probe(struct i2c_client *client)
+ {
++	struct device *dev = &client->dev;
+ 	enum si5351_variant variant;
+ 	struct si5351_platform_data *pdata;
+ 	struct si5351_driver_data *drvdata;
+@@ -1460,19 +1464,19 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 	if (ret)
+ 		return ret;
+ 
+-	pdata = client->dev.platform_data;
++	pdata = dev->platform_data;
+ 	if (!pdata)
+ 		return -EINVAL;
+ 
+-	drvdata = devm_kzalloc_obj(&client->dev, *drvdata);
++	drvdata = devm_kzalloc_obj(dev, *drvdata);
+ 	if (!drvdata)
+ 		return -ENOMEM;
+ 
+ 	i2c_set_clientdata(client, drvdata);
+ 	drvdata->client = client;
+ 	drvdata->variant = variant;
+-	drvdata->pxtal = devm_clk_get(&client->dev, "xtal");
+-	drvdata->pclkin = devm_clk_get(&client->dev, "clkin");
++	drvdata->pxtal = devm_clk_get(dev, "xtal");
++	drvdata->pclkin = devm_clk_get(dev, "clkin");
+ 
+ 	if (PTR_ERR(drvdata->pxtal) == -EPROBE_DEFER ||
+ 	    PTR_ERR(drvdata->pclkin) == -EPROBE_DEFER)
+@@ -1484,14 +1488,26 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 	 */
+ 	if (IS_ERR(drvdata->pxtal) &&
+ 	    (drvdata->variant != SI5351_VARIANT_C || IS_ERR(drvdata->pclkin))) {
+-		dev_err(&client->dev, "missing parent clock\n");
++		dev_err(dev, "missing parent clock\n");
+ 		return -EINVAL;
+ 	}
+ 
++	drvdata->power = devm_regulator_get(dev, "power");
++	if (IS_ERR(drvdata->power))
++		return dev_err_probe(dev, PTR_ERR(drvdata->power),
++				"couldn't get power supply\n");
++
++	ret = regulator_enable(drvdata->power);
++	if (ret) {
++		dev_err(dev, "couldn't power up: %d\n", ret);
++		return ret;
++	}
++
+ 	drvdata->regmap = devm_regmap_init_i2c(client, &si5351_regmap_config);
+ 	if (IS_ERR(drvdata->regmap)) {
+-		dev_err(&client->dev, "failed to allocate register map\n");
+-		return PTR_ERR(drvdata->regmap);
++		dev_err(dev, "failed to allocate register map\n");
++		ret = PTR_ERR(drvdata->regmap);
++		goto err_exit;
+ 	}
+ 
+ 	/* Disable interrupts */
+@@ -1505,10 +1521,9 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 	for (n = 0; n < 2; n++) {
+ 		ret = _si5351_pll_reparent(drvdata, n, pdata->pll_src[n]);
+ 		if (ret) {
+-			dev_err(&client->dev,
+-				"failed to reparent pll %d to %d\n",
++			dev_err(dev, "failed to reparent pll %d to %d\n",
+ 				n, pdata->pll_src[n]);
+-			return ret;
++			goto err_exit;
+ 		}
+ 	}
+ 
+@@ -1516,37 +1531,33 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 		ret = _si5351_msynth_reparent(drvdata, n,
+ 					      pdata->clkout[n].multisynth_src);
+ 		if (ret) {
+-			dev_err(&client->dev,
+-				"failed to reparent multisynth %d to %d\n",
++			dev_err(dev, "failed to reparent multisynth %d to %d\n",
+ 				n, pdata->clkout[n].multisynth_src);
+-			return ret;
++			goto err_exit;
+ 		}
+ 
+ 		ret = _si5351_clkout_reparent(drvdata, n,
+ 					      pdata->clkout[n].clkout_src);
+ 		if (ret) {
+-			dev_err(&client->dev,
+-				"failed to reparent clkout %d to %d\n",
++			dev_err(dev, "failed to reparent clkout %d to %d\n",
+ 				n, pdata->clkout[n].clkout_src);
+-			return ret;
++			goto err_exit;
+ 		}
+ 
+ 		ret = _si5351_clkout_set_drive_strength(drvdata, n,
+ 							pdata->clkout[n].drive);
+ 		if (ret) {
+-			dev_err(&client->dev,
+-				"failed set drive strength of clkout%d to %d\n",
++			dev_err(dev, "failed set drive strength of clkout%d to %d\n",
+ 				n, pdata->clkout[n].drive);
+-			return ret;
++			goto err_exit;
+ 		}
+ 
+ 		ret = _si5351_clkout_set_disable_state(drvdata, n,
+ 						pdata->clkout[n].disable_state);
+ 		if (ret) {
+-			dev_err(&client->dev,
+-				"failed set disable state of clkout%d to %d\n",
++			dev_err(dev, "failed set disable state of clkout%d to %d\n",
+ 				n, pdata->clkout[n].disable_state);
+-			return ret;
++			goto err_exit;
+ 		}
+ 	}
+ 
+@@ -1561,10 +1572,10 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 		init.num_parents = 1;
+ 	}
+ 	drvdata->xtal.init = &init;
+-	ret = devm_clk_hw_register(&client->dev, &drvdata->xtal);
++	ret = devm_clk_hw_register(dev, &drvdata->xtal);
+ 	if (ret) {
+-		dev_err(&client->dev, "unable to register %s\n", init.name);
+-		return ret;
++		dev_err(dev, "unable to register %s\n", init.name);
++		goto err_exit;
+ 	}
+ 
+ 	/* register clkin input clock gate */
+@@ -1578,11 +1589,11 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 			init.num_parents = 1;
+ 		}
+ 		drvdata->clkin.init = &init;
+-		ret = devm_clk_hw_register(&client->dev, &drvdata->clkin);
++		ret = devm_clk_hw_register(dev, &drvdata->clkin);
+ 		if (ret) {
+-			dev_err(&client->dev, "unable to register %s\n",
++			dev_err(dev, "unable to register %s\n",
+ 				init.name);
+-			return ret;
++			goto err_exit;
+ 		}
+ 	}
+ 
+@@ -1601,10 +1612,10 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 	init.flags = 0;
+ 	init.parent_names = parent_names;
+ 	init.num_parents = num_parents;
+-	ret = devm_clk_hw_register(&client->dev, &drvdata->pll[0].hw);
++	ret = devm_clk_hw_register(dev, &drvdata->pll[0].hw);
+ 	if (ret) {
+-		dev_err(&client->dev, "unable to register %s\n", init.name);
+-		return ret;
++		dev_err(dev, "unable to register %s\n", init.name);
++		goto err_exit;
+ 	}
+ 
+ 	/* register PLLB or VXCO (Si5351B) */
+@@ -1625,10 +1636,10 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 		init.parent_names = parent_names;
+ 		init.num_parents = num_parents;
+ 	}
+-	ret = devm_clk_hw_register(&client->dev, &drvdata->pll[1].hw);
++	ret = devm_clk_hw_register(dev, &drvdata->pll[1].hw);
+ 	if (ret) {
+-		dev_err(&client->dev, "unable to register %s\n", init.name);
+-		return ret;
++		dev_err(dev, "unable to register %s\n", init.name);
++		goto err_exit;
+ 	}
+ 
+ 	/* register clk multisync and clk out divider */
+@@ -1639,15 +1650,15 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 	else
+ 		parent_names[1] = si5351_pll_names[1];
+ 
+-	drvdata->msynth = devm_kzalloc_objs(&client->dev, *drvdata->msynth,
++	drvdata->msynth = devm_kzalloc_objs(dev, *drvdata->msynth,
+ 					    num_clocks);
+-	drvdata->clkout = devm_kzalloc_objs(&client->dev, *drvdata->clkout,
++	drvdata->clkout = devm_kzalloc_objs(dev, *drvdata->clkout,
+ 					    num_clocks);
+ 	drvdata->num_clkout = num_clocks;
+ 
+ 	if (WARN_ON(!drvdata->msynth || !drvdata->clkout)) {
+ 		ret = -ENOMEM;
+-		return ret;
++		goto err_exit;
+ 	}
+ 
+ 	for (n = 0; n < num_clocks; n++) {
+@@ -1662,12 +1673,11 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 			init.flags |= CLK_SET_RATE_PARENT;
+ 		init.parent_names = parent_names;
+ 		init.num_parents = 2;
+-		ret = devm_clk_hw_register(&client->dev,
+-					   &drvdata->msynth[n].hw);
++		ret = devm_clk_hw_register(dev, &drvdata->msynth[n].hw);
+ 		if (ret) {
+-			dev_err(&client->dev, "unable to register %s\n",
++			dev_err(dev, "unable to register %s\n",
+ 				init.name);
+-			return ret;
++			goto err_exit;
+ 		}
+ 	}
+ 
+@@ -1690,12 +1700,11 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 			init.flags |= CLK_SET_RATE_PARENT;
+ 		init.parent_names = parent_names;
+ 		init.num_parents = num_parents;
+-		ret = devm_clk_hw_register(&client->dev,
+-					   &drvdata->clkout[n].hw);
++		ret = devm_clk_hw_register(dev, &drvdata->clkout[n].hw);
+ 		if (ret) {
+-			dev_err(&client->dev, "unable to register %s\n",
++			dev_err(dev, "unable to register %s\n",
+ 				init.name);
+-			return ret;
++			goto err_exit;
+ 		}
+ 
+ 		/* set initial clkout rate */
+@@ -1704,20 +1713,31 @@ static int si5351_i2c_probe(struct i2c_client *client)
+ 			ret = clk_set_rate(drvdata->clkout[n].hw.clk,
+ 					   pdata->clkout[n].rate);
+ 			if (ret != 0) {
+-				dev_err(&client->dev, "Cannot set rate : %d\n",
+-					ret);
++				dev_err(dev, "Cannot set rate : %d\n", ret);
+ 			}
+ 		}
+ 	}
+ 
+-	ret = devm_of_clk_add_hw_provider(&client->dev, si53351_of_clk_get,
++	ret = devm_of_clk_add_hw_provider(dev, si53351_of_clk_get,
+ 					  drvdata);
+ 	if (ret) {
+-		dev_err(&client->dev, "unable to add clk provider\n");
+-		return ret;
++		dev_err(dev, "unable to add clk provider\n");
++		goto err_exit;
+ 	}
+ 
+ 	return 0;
++
++err_exit:
++	regulator_disable(drvdata->power);
++
++	return ret;
++}
++
++static void si5351_i2c_remove(struct i2c_client *client)
++{
++	struct si5351_driver_data *drvdata = i2c_get_clientdata(client);
++
++	regulator_disable(drvdata->power);
+ }
+ 
+ static struct i2c_driver si5351_driver = {
+@@ -1726,10 +1746,12 @@ static struct i2c_driver si5351_driver = {
+ 		.of_match_table = of_match_ptr(si5351_dt_ids),
+ 	},
+ 	.probe = si5351_i2c_probe,
++	.remove = si5351_i2c_remove,
+ 	.id_table = si5351_i2c_ids,
+ };
+ module_i2c_driver(si5351_driver);
+ 
+ MODULE_AUTHOR("Sebastian Hesselbarth <sebastian.hesselbarth@gmail.com");
++MODULE_AUTHOR("Sergey Suloev <ssuloev@orpaltech.ru");
+ MODULE_DESCRIPTION("Silicon Labs Si5351A/B/C clock generator driver");
+ MODULE_LICENSE("GPL");
+-- 
+2.53.0
+

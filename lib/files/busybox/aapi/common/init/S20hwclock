@@ -1,0 +1,26 @@
+#!/bin/sh
+
+RTC_DEV="/dev/rtc1"
+
+case "$1" in
+    start)
+        if [ -c "$RTC_DEV" ]; then
+            /sbin/hwclock -s -l -f "$RTC_DEV"
+        fi
+        ;;
+    stop)
+        if [ -c "$RTC_DEV" ] && [ "$(date +%Y)" -ge 2026 ]; then
+            /sbin/hwclock -w -l -f "$RTC_DEV"
+        fi
+        ;;
+    restart|reload)
+        "$0" stop
+        "$0" start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac
+
+exit 0

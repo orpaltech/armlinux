@@ -73,6 +73,7 @@ fi
 # common includes
 . ${LIBDIR}/common.sh
 . ${LIBDIR}/functions.sh
+. ${LIBDIR}/git-utils.sh
 
 # board configuration
 . ${BOARD_CONF}
@@ -135,13 +136,19 @@ ENABLE_CONSOLE=${ENABLE_CONSOLE:="yes"}
 ENABLE_IPV6=${ENABLE_IPV6:="yes"}
 ENABLE_SSHD=${ENABLE_SSHD:="no"}
 ENABLE_SOUND=${ENABLE_SOUND:="no"}
+ENABLE_VIDEO=${ENABLE_VIDEO:="no"}
+if is_true "${ENABLE_SOUND}" || is_true "${ENABLE_VIDEO}"; then
+  ENABLE_MEDIA=yes
+else
+  ENABLE_MEDIA=no
+fi
 ENABLE_X11=${ENABLE_X11:="no"}
 
 ENABLE_USER=${ENABLE_USER:="no"}
-	USER_NAME=${USER_NAME:="pi"}
-	USER_ADMIN=${USER_ADMIN:="no"}
-	USER_GROUPS="default users tty ${USER_GROUPS}"
-	PASSWORD=${PASSWORD:="armlinux"}
+  USER_NAME=${USER_NAME:="pi"}
+  USER_ADMIN=${USER_ADMIN:="no"}
+  USER_GROUPS="default users tty ${USER_GROUPS}"
+  PASSWORD=${PASSWORD:="armlinux"}
 
 ENABLE_ROOT=${ENABLE_ROOT:="yes"}
 ENABLE_ROOT_SSH=${ENABLE_ROOT_SSH:="yes"}

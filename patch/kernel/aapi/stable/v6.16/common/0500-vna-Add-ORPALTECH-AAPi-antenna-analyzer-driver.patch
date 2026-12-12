@@ -1,6 +1,6 @@
-From 9f0eca2b44975debdc4c189a71c8c4684fbf6d6f Mon Sep 17 00:00:00 2001
+From 8e57555dcfe589f617ea7f8f87040f1d27269ebb Mon Sep 17 00:00:00 2001
 From: Sergey Suloev <sergey.suloev@gmail.com>
-Date: Fri, 10 Oct 2025 01:32:18 +0300
+Date: Tue, 19 May 2026 19:49:06 +0300
 Subject: [PATCH] vna: Add ORPALTECH AAPi antenna analyzer driver
 
 ---
@@ -8,12 +8,12 @@ Subject: [PATCH] vna: Add ORPALTECH AAPi antenna analyzer driver
  drivers/Makefile               |   2 +
  drivers/vna/Kconfig            |  21 +
  drivers/vna/Makefile           |   9 +
- drivers/vna/orpal_aapi_drv.c   | 692 +++++++++++++++++++++++++++++++++
- drivers/vna/orpal_aapi_drv.h   | 110 ++++++
- drivers/vna/orpal_aapi_pwr.c   | 276 +++++++++++++
- drivers/vna/orpal_aapi_sysfs.c | 176 +++++++++
+ drivers/vna/orpal_aapi_drv.c   | 723 +++++++++++++++++++++++++++++++++
+ drivers/vna/orpal_aapi_drv.h   | 110 +++++
+ drivers/vna/orpal_aapi_pwr.c   | 263 ++++++++++++
+ drivers/vna/orpal_aapi_sysfs.c | 176 ++++++++
  drivers/vna/orpal_aapi_sysfs.h |  19 +
- 9 files changed, 1307 insertions(+)
+ 9 files changed, 1325 insertions(+)
  create mode 100644 drivers/vna/Kconfig
  create mode 100644 drivers/vna/Makefile
  create mode 100644 drivers/vna/orpal_aapi_drv.c
@@ -87,10 +87,10 @@ index 0000000..9146aea
 +obj-$(CONFIG_VNA_ORPAL_AAPI) += vna-orpal-aapi.o
 diff --git a/drivers/vna/orpal_aapi_drv.c b/drivers/vna/orpal_aapi_drv.c
 new file mode 100644
-index 0000000..e686ab8
+index 0000000..85381b4
 --- /dev/null
 +++ b/drivers/vna/orpal_aapi_drv.c
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,723 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +/*
 + * The driver for ORPAL AA-Pi antenna analyzer
@@ -149,6 +149,13 @@ index 0000000..e686ab8
 +	return ret;
 +}
 +
++static void aapi_set_enabled(struct aapi_device *aapi, int enabled)
++{
++	struct aapi_radio_board *rb = &aapi->radio;
++
++	rb->enabled = enabled;
++}
++
 +int aapi_enable(struct aapi_device *aapi, int enable)
 +{
 +	struct device *dev = &aapi->dev;
@@ -158,15 +165,26 @@ index 0000000..e686ab8
 +		return 0;
 +
 +	if (enable) {
++		/* Synchronously force the hardware into runtime_resume */
 +		ret = pm_runtime_get_sync(dev);
 +		if (ret < 0) {
-+			pm_runtime_put_autosuspend(dev);
++			dev_err(dev, "Failed to runtime resume hardware: %d\n", ret);
++			pm_runtime_put_noidle(dev);
 +			return ret;
 +		}
-+	} else {
-+		ret = pm_runtime_put_sync_suspend(dev);
-+		if (ret < 0)
++		aapi_set_enabled(aapi, true);
++
++        } else {
++		/* Clear state before putting down the hardware */
++		aapi_set_enabled(aapi, false);
++
++		/* Synchronously force the hardware into runtime_suspend */
++		ret = pm_runtime_put_sync(dev);
++		if (ret < 0) {
++			dev_err(dev, "Failed to runtime suspend hardware: %d\n", ret);
++			aapi_set_enabled(aapi, true);
 +			return ret;
++		}
 +	}
 +
 +	return 0;
@@ -174,12 +192,9 @@ index 0000000..e686ab8
 +
 +int aapi_is_enabled(struct aapi_device *aapi)
 +{
-+	struct device *dev = &aapi->dev;
++	struct aapi_radio_board *rb = &aapi->radio;
 +
-+	if (pm_runtime_status_suspended(dev))
-+		return 0;
-+
-+	return 1;
++	return rb->enabled;
 +}
 +
 +u32 aapi_get_measure_freq(struct aapi_device *aapi)
@@ -196,12 +211,12 @@ index 0000000..e686ab8
 +        int ret;
 +
 +	if (IS_ERR_OR_NULL(rb->measure_clk) ||
-+	    IS_ERR_OR_NULL(rb->local_osc_clk))
++	    IS_ERR_OR_NULL(rb->losc_clk))
 +		return -ENODEV;
 +
 +	losc_freq = freq + rb->intermediate_freq;
 +
-+	ret = aapi_set_clock(rb->local_osc_clk, losc_freq);
++	ret = aapi_set_clock(rb->losc_clk, losc_freq);
 +	if (ret < 0)
 +		return ret;
 +
@@ -218,7 +233,7 @@ index 0000000..e686ab8
 +{
 +	struct aapi_radio_board *rb = &aapi->radio;
 +
-+	return clk_get_rate(rb->local_osc_clk);
++	return clk_get_rate(rb->losc_clk);
 +}
 +
 +u32 aapi_get_intermediate_freq(struct aapi_device *aapi)
@@ -277,7 +292,8 @@ index 0000000..e686ab8
 +	spin_unlock_irqrestore(&aapi->status_lock, flags);
 +
 +	/* Copy to userspace */
-+	copy_to_user(buf, &status_copy, dev_size);
++	if (copy_to_user(buf, &status_copy, dev_size))
++		return -EFAULT;
 +
 +	dev_dbg(aapi->dev.parent, "%s: reading %d bytes, %d read\n",
 +		__func__, (int)size, (int)dev_size);
@@ -417,9 +433,9 @@ index 0000000..e686ab8
 +		return ret;
 +	}
 +
-+	rb->local_osc_clk = devm_clk_get(dev, "local-osc");
-+	if (IS_ERR(rb->local_osc_clk)) {
-+		ret = dev_err_probe(dev, PTR_ERR(rb->local_osc_clk),
++	rb->losc_clk = devm_clk_get(dev, "local-osc");
++	if (IS_ERR(rb->losc_clk)) {
++		ret = dev_err_probe(dev, PTR_ERR(rb->losc_clk),
 +				"Couldn't acquire local osc clock\n");
 +		return ret;
 +	}
@@ -443,22 +459,16 @@ index 0000000..e686ab8
 +	struct aapi_radio_board *rb = &aapi->radio;
 +	struct device *dev = &aapi->dev;
 +
-+	if (!rb->enabled)
-+		return;
-+
 +	dev_dbg(dev, "%s: disable radio board\n", __func__);
 +
 +	clk_disable_unprepare(rb->measure_clk);
-+	clk_disable_unprepare(rb->local_osc_clk);
++	clk_disable_unprepare(rb->losc_clk);
 +	clk_unprepare(rb->adc_clk);
 +
-+        /* power down radio board. this will not switch
-+	 * the power off physically because there is
-+	 * si5351 driver in memory
++        /* This will not switch the power off physically
++	 * because there is still si5351 driver in memory
 +	 */
 +	regulator_disable(rb->power);
-+
-+	rb->enabled = false;
 +}
 +
 +static int aapi_radio_enable(struct aapi_device *aapi)
@@ -466,9 +476,6 @@ index 0000000..e686ab8
 +	struct aapi_radio_board *rb = &aapi->radio;
 +	struct device *dev = &aapi->dev;
 +	int ret;
-+
-+	if (rb->enabled)
-+		return 0;
 +
 +	dev_dbg(dev, "%s: enable radio board\n", __func__);
 +
@@ -491,7 +498,7 @@ index 0000000..e686ab8
 +		goto err_adc_clk;
 +	}
 +
-+	ret = clk_prepare_enable(rb->local_osc_clk);
++	ret = clk_prepare_enable(rb->losc_clk);
 +	if (ret) {
 +		dev_err(dev, "failed to enable local osc clock\n");
 +		goto err_measure_clk;
@@ -500,15 +507,13 @@ index 0000000..e686ab8
 +	if (rb->measure_freq) {
 +		ret = aapi_set_measure_freq(aapi, rb->measure_freq);
 +		if (ret)
-+			goto err_local_osc_clk;
++			goto err_losc_clk;
 +	}
-+
-+	rb->enabled = true;
 +
 +	return 0;
 +
-+err_local_osc_clk:
-+	clk_disable_unprepare(rb->local_osc_clk);
++err_losc_clk:
++	clk_disable_unprepare(rb->losc_clk);
 +err_measure_clk:
 +	clk_disable_unprepare(rb->measure_clk);
 +err_adc_clk:
@@ -532,8 +537,7 @@ index 0000000..e686ab8
 +
 +	/* Signal asynchronous file readers */
 +	if (aapi->fasync_queue) {
-+		dev_dbg(&aapi->dev,
-+			"%s: signal asynchronous file readers\n",
++		dev_dbg(&aapi->dev, "%s: signal asynchronous file readers\n",
 +			__func__);
 +
 +		kill_fasync(&aapi->fasync_queue, SIGIO, POLL_IN);
@@ -549,7 +553,6 @@ index 0000000..e686ab8
 +	int ret;
 +
 +	dev_dbg(dev, "%s: device resume\n",  __func__);
-+
 +	ret = aapi_radio_enable(aapi);
 +	if (ret)
 +		return ret;
@@ -562,24 +565,26 @@ index 0000000..e686ab8
 +	struct aapi_device *aapi = container_of(dev, struct aapi_device, dev);
 +
 +	dev_dbg(dev, "%s: device suspend\n",  __func__);
-+
 +	aapi_radio_disable(aapi);
 +
 +	return 0;
 +}
 +
++#ifdef CONFIG_PM
 +/*
 + * Declare device runtime PM ops.
 + */
 +static DEFINE_RUNTIME_DEV_PM_OPS(aapi_pm_ops, aapi_runtime_suspend,
-+				 aapi_runtime_resume,
-+				 NULL);
++				 aapi_runtime_resume, NULL);
++#endif
 +
 +
 +static struct device_type aapi_devtype = {
 +        .name	 = "aapi_device",
 +        .release = aapi_dev_free,
++#ifdef CONFIG_PM
 +	.pm	 = &aapi_pm_ops,
++#endif
 +};
 +
 +
@@ -602,6 +607,7 @@ index 0000000..e686ab8
 +		return ERR_PTR(id);
 +	}
 +
++	device_initialize(&aapi->dev);
 +	dev_set_name(&aapi->dev, DEV_NAME "%d", id);
 +	aapi->id = id;
 +	aapi->dev.devt = MKDEV(MAJOR(aapi_dev), id);
@@ -610,20 +616,21 @@ index 0000000..e686ab8
 +	aapi->dev.type = &aapi_devtype;
 +	aapi->dev.groups = aapi_groups;
 +
-+	ret = device_register(&aapi->dev);
-+	if (ret < 0) {
-+		dev_err(dev, "failed to register device: %d\n", ret);
-+		put_device(&aapi->dev);
-+		goto err_ida;
-+	}
-+
++	/* Init chardev internals before registering device */
 +	cdev_init(&aapi->cdev, &aapi_file_ops);
 +	aapi->cdev.owner = THIS_MODULE;
 +
 +	ret = cdev_add(&aapi->cdev, aapi->dev.devt, 1);
 +	if (ret < 0) {
 +		dev_err(dev, "cdev add failed\n");
-+		goto err_unreg;
++		goto err_ida;
++	}
++
++	ret = device_add(&aapi->dev);
++	if (ret < 0) {
++		dev_err(dev, "failed to register device: %d\n", ret);
++		put_device(&aapi->dev);
++		goto err_ida;
 +	}
 +
 +	/* notification callbacks */
@@ -635,8 +642,6 @@ index 0000000..e686ab8
 +
 +	return aapi;
 +
-+err_unreg:
-+	device_unregister(&aapi->dev);
 +err_ida:
 +	ida_free(&aapi_ida, id);
 +	return ERR_PTR(ret);
@@ -674,35 +679,54 @@ index 0000000..e686ab8
 +
 +	/* Initialize spinlock */
 +	spin_lock_init(&aapi->status_lock);
-+
 +	/* Initialize chardev waitqueue */
 +	init_waitqueue_head(&aapi->wait_queue);
 +
 +	ret = aapi_radio_init(aapi);
 +	if (ret) {
 +		dev_err(dev, "couldn't init radio board\n");
-+		goto err_dev_unreg;
++		goto err_exit;
 +	}
 +
++#ifdef CONFIG_PM
++	/* Target PM functions on the proper child device pointer: &aapi->dev */
++	pm_runtime_set_suspended(&aapi->dev);
++	pm_runtime_enable(&aapi->dev);
++
++	/* Use runtime PM system block lock to keep it awake during probe verification */
++	pm_runtime_get_noresume(&aapi->dev);
++#endif
++
++	/* See if we can enable the radio board */
 +	ret = aapi_radio_enable(aapi);
 +	if (ret) {
 +		dev_err(dev, "couldn't enable radio\n");
-+		goto err_dev_unreg;
++		pm_runtime_put_noidle(&aapi->dev);
++		goto err_pm;
 +	}
++
++	aapi_radio_disable(aapi);
++	aapi_set_enabled(aapi, false);
++
++#ifdef CONFIG_PM
++	/* Release initialization reference block lock */
++	pm_runtime_put_noidle(&aapi->dev);
++#endif
 +
 +	ret = aapi_power_mgmt_init(aapi);
 +	if (ret) {
 +		dev_err(dev, "couldn't init power mgmt\n");
-+		goto err_radio_dis;
++		goto err_pm;
 +	}
 +
 +	dev_dbg(dev, "%s: success\n", __func__);
-+
 +	return 0;
 +
-+err_radio_dis:
-+	aapi_radio_disable(aapi);
-+err_dev_unreg:
++err_pm:
++#ifdef CONFIG_PM
++	pm_runtime_disable(&aapi->dev);
++#endif
++err_exit:
 +	aapi_dev_unreg(aapi);
 +	return ret;
 +}
@@ -713,7 +737,16 @@ index 0000000..e686ab8
 +
 +	aapi_power_mgmt_free(aapi);
 +
-+	aapi_radio_disable(aapi);
++#ifdef CONFIG_PM
++	/* Disable the runtime PM tracking engine */
++	pm_runtime_disable(&aapi->dev);
++	pm_runtime_set_suspended(&aapi->dev);
++#endif
++
++	if (aapi_is_enabled(aapi)) {
++		aapi_radio_disable(aapi);
++		aapi_set_enabled(aapi, false);
++	}
 +
 +	aapi_dev_unreg(aapi);
 +}
@@ -772,9 +805,7 @@ index 0000000..e686ab8
 +static void __exit orpal_aapi_exit(void)
 +{
 +	platform_driver_unregister(&orpal_aapi_driver);
-+
 +	class_destroy(aapi_class);
-+
 +	unregister_chrdev(MAJOR(aapi_dev), DEV_NAME);
 +}
 +module_exit(orpal_aapi_exit);
@@ -785,7 +816,7 @@ index 0000000..e686ab8
 +MODULE_LICENSE("GPL v2");
 diff --git a/drivers/vna/orpal_aapi_drv.h b/drivers/vna/orpal_aapi_drv.h
 new file mode 100644
-index 0000000..76f1b46
+index 0000000..38fbc1f
 --- /dev/null
 +++ b/drivers/vna/orpal_aapi_drv.h
 @@ -0,0 +1,110 @@
@@ -827,7 +858,7 @@ index 0000000..76f1b46
 +struct aapi_status_line {
 +	struct gpio_desc *gpio;
 +	unsigned int	irq;
-+	char	 	name[32];
++	char		name[32];
 +};
 +
 +struct aapi_shutdown {
@@ -845,9 +876,9 @@ index 0000000..76f1b46
 +struct aapi_radio_board {
 +	struct regulator *power;
 +
-+	struct clk *measure_clk;	/* generator output */
-+	struct clk *local_osc_clk;	/* generator output */
-+	struct clk *adc_clk;
++	struct clk	*measure_clk;	/* generator output */
++	struct clk	*losc_clk;	/* generator output */
++	struct clk	*adc_clk;
 +
 +	u32	measure_freq;		/* requested measure frequency */
 +	u32	intermediate_freq;	/* intermediate frequency */
@@ -856,24 +887,24 @@ index 0000000..76f1b46
 +};
 +
 +struct aapi_device {
-+	struct device		dev;
-+	unsigned int		id;
-+	struct cdev		cdev;
-+	wait_queue_head_t	wait_queue;
++	struct device	dev;
++	unsigned int	id;
++	struct cdev	cdev;
++	wait_queue_head_t wait_queue;
 +
 +	struct aapi_radio_board	radio;
-+	struct aapi_shutdown	shdn;
++	struct aapi_shutdown shdn;
 +
 +	/* queue for asynchronous readers */
-+	struct fasync_struct	*fasync_queue;
++	struct fasync_struct *fasync_queue;
 +
 +	/* device status, can be obtained via chardev */
-+	struct aapi_device_status	status;
++	struct aapi_device_status status;
 +	/* Work queue for deferred signal sending */
-+	struct work_struct		status_work;
++	struct work_struct status_work;
 +	/* Use spinlock for IRQ context */
-+	spinlock_t			status_lock;
-+	bool				status_changed;
++	spinlock_t	status_lock;
++	bool		status_changed;
 +
 +	/* notification callbacks */
 +	void (*power_status_changed)(struct aapi_device *aapi);
@@ -901,10 +932,10 @@ index 0000000..76f1b46
 +#endif /* ORPAL_AAPI_DRV_H */
 diff --git a/drivers/vna/orpal_aapi_pwr.c b/drivers/vna/orpal_aapi_pwr.c
 new file mode 100644
-index 0000000..9b1f1f2
+index 0000000..197d0fc
 --- /dev/null
 +++ b/drivers/vna/orpal_aapi_pwr.c
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,263 @@
 +/* SPDX-License-Identifier: GPL-2.0 */
 +/*
 + * The driver for ORPAL AA-Pi antenna analyzer
@@ -974,7 +1005,6 @@ index 0000000..9b1f1f2
 +			enum gpiod_flags flags, struct gpio_desc **desc)
 +{
 +	struct device *dev = aapi->dev.parent;
-+	int ret;
 +
 +	*desc = gpiod_get(dev, gpio_name, flags);
 +	if (*desc == ERR_PTR(-ENOENT)) {
@@ -1156,23 +1186,11 @@ index 0000000..9b1f1f2
 +	/* Install our handler */
 +	pm_power_off = aapi_do_poweroff;
 +
-+
-+	pm_runtime_set_active(dev);
-+	pm_runtime_get_noresume(dev);
-+	pm_runtime_enable(dev);
-+
-+	pm_runtime_set_autosuspend_delay(dev, 1000);
-+	pm_runtime_use_autosuspend(dev);
-+	pm_runtime_put_autosuspend(dev);
-+
 +	return 0;
 +}
 +
 +void aapi_power_mgmt_free(struct aapi_device *aapi)
 +{
-+	pm_runtime_disable(&aapi->dev);
-+	pm_runtime_put_sync_suspend(&aapi->dev);
-+
 +	/* Restore original handler */
 +	pm_power_off = original_pm_power_off;
 +

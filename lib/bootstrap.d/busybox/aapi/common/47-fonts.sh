@@ -1,7 +1,6 @@
 #
 # Install fonts
 #
-
 SOURCE_NAME=$(basename ${BASH_SOURCE[0]})
 
 #

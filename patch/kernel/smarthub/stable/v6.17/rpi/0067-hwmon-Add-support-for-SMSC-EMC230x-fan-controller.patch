@@ -1,6 +1,6 @@
-From c17f89d234585ce544ec6be3ffad2eeac9dbfedc Mon Sep 17 00:00:00 2001
-From: Sergey <ssuloev@orpaltech.com>
-Date: Wed, 23 Apr 2025 21:29:17 +0300
+From 2d262fdacb909244824c80541b235262a35a1732 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Tue, 30 Dec 2025 21:23:17 +0300
 Subject: [PATCH] hwmon: Add support for SMSC EMC230x fan-controller
 
 ---
@@ -11,14 +11,14 @@ Subject: [PATCH] hwmon: Add support for SMSC EMC230x fan-controller
  create mode 100644 drivers/hwmon/emc230x.c
 
 diff --git a/drivers/hwmon/Kconfig b/drivers/hwmon/Kconfig
-index f91f713..08a8c90 100644
+index 9d28fcf..4f5e19d 100644
 --- a/drivers/hwmon/Kconfig
 +++ b/drivers/hwmon/Kconfig
-@@ -2017,6 +2017,19 @@ config SENSORS_EMC2305
+@@ -2035,6 +2035,19 @@ config SENSORS_EMC2305
  	  This driver can also be built as a module.  If so, the module
  	  will be called emc2305.
  
-+config SENSORS_ORPAL_EMC230X
++config SENSORS_EMC230X_ORPAL
 +	tristate "ORPALTECH driver for Microchip EMC2301/2/3/5 devices"
 +	depends on I2C
 +	imply THERMAL
@@ -35,20 +35,20 @@ index f91f713..08a8c90 100644
  	tristate "SMSC EMC6W201"
  	depends on I2C
 diff --git a/drivers/hwmon/Makefile b/drivers/hwmon/Makefile
-index 766c652..151f250 100644
+index cd8bc47..1975ffe 100644
 --- a/drivers/hwmon/Makefile
 +++ b/drivers/hwmon/Makefile
 @@ -75,6 +75,7 @@ obj-$(CONFIG_SENSORS_DS1621)	+= ds1621.o
  obj-$(CONFIG_SENSORS_EMC1403)	+= emc1403.o
  obj-$(CONFIG_SENSORS_EMC2103)	+= emc2103.o
  obj-$(CONFIG_SENSORS_EMC2305)	+= emc2305.o
-+obj-$(CONFIG_SENSORS_ORPAL_EMC230X) += emc230x.o
++obj-$(CONFIG_SENSORS_EMC230X_ORPAL) += emc230x.o
  obj-$(CONFIG_SENSORS_EMC6W201)	+= emc6w201.o
  obj-$(CONFIG_SENSORS_F71805F)	+= f71805f.o
  obj-$(CONFIG_SENSORS_F71882FG)	+= f71882fg.o
 diff --git a/drivers/hwmon/emc230x.c b/drivers/hwmon/emc230x.c
 new file mode 100644
-index 0000000..8d830ad
+index 0000000..32fdc2e
 --- /dev/null
 +++ b/drivers/hwmon/emc230x.c
 @@ -0,0 +1,506 @@
@@ -536,10 +536,10 @@ index 0000000..8d830ad
 +}
 +
 +static const struct i2c_device_id emc2301_i2c_id[] = {
-+	{ "emc2305", 0 },
-+	{ "emc2303", 0 },
-+	{ "emc2302", 0 },
-+	{ "emc2301", 0 },
++	{ "emc2305", 0x34 },
++	{ "emc2303", 0x35 },
++	{ "emc2302", 0x36 },
++	{ "emc2301", 0x37 },
 +	{ /*sentinel*/ }
 +};
 +MODULE_DEVICE_TABLE(i2c, emc2301_i2c_id);

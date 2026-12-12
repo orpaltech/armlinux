@@ -1,0 +1,69 @@
+{
+  "version": "2.0.0",
+  "inputs": [
+    {
+      "id": "repoName",
+      "type": "pickString",
+      "description": "Kernel repository (REPO)",
+      "options": ["stable", "mainline", "next"],
+      "default": "stable"
+    },
+    {
+      "id": "kernelTag",
+      "type": "promptString",
+      "description": "Kernel tag (e.g., v7.4 or v7.4-rc2)",
+      "default": "v7.4"
+    },
+    {
+      "id": "targetScope",
+      "type": "pickString",
+      "description": "Project patch directory",
+      "options": [
+        "patching",
+        "armlinux/patching",
+        "aapi/patching",
+        "smarthub/patching"
+      ],
+      "default": "patching"
+    },
+    {
+      "id": "patchComment",
+      "type": "promptString",
+      "description": "Patch subject (COMMENT), e.g.: power: Add support for BQ34Z1xx standalone fuel gauge"
+    }
+  ],
+  "tasks": [
+    {
+      "label": "Patch: 1. Init & Copy",
+      "type": "shell",
+      "command": "d=\"${fileDirname}\"; while [ \"$d\" != \"/\" ] && [[ \"$d\" != *-patch ]]; do d=$(dirname \"$d\"); done; [ -d \"$d\" ] && cd \"$d\" && \"${workspaceFolder}/patching/init.sh\" ${input:repoName} ${input:kernelTag} && \"${workspaceFolder}/patching/copy.sh\" ${input:repoName} ${input:kernelTag}",
+      "problemMatcher": []
+    },
+    {
+      "label": "Patch: 2. Finalize (.patch)",
+      "type": "shell",
+      "command": "d=\"${fileDirname}\"; while [ \"$d\" != \"/\" ] && [[ \"$d\" != *-patch ]]; do d=$(dirname \"$d\"); done; [ -d \"$d\" ] && cd \"$d\" && \"${workspaceFolder}/patching/finalize.sh\" ${input:repoName} ${input:kernelTag}",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Patch: Create New Patch Folder",
+      "type": "shell",
+      "command": "C='${input:patchComment}'; TAG='${input:kernelTag}'; VER=$(echo \"${TAG//-/.}\" | cut -d '.' -f1,2); FOLDER=$(echo \"$C\" | sed -E 's/[^a-zA-Z0-9._-]+/-/g; s/^-+|-+$//g')-patch; P=\"${workspaceFolder}/${input:targetScope}/${FOLDER}\"; mkdir -p \"$P/CHANGED_FILES/${input:repoName}/${VER}\" && touch \"$P/CHANGED_FILES/${input:repoName}/files1\" \"$P/CHANGED_FILES/${input:repoName}/files2\" && printf 'COMMENT=\"%s\"\nCOMMENT2=\"\"\n' \"$C\" > \"$P/patch.info\" && code \"$P/patch.info\" \"$P/CHANGED_FILES/${input:repoName}/files1\"",
+      "problemMatcher": []
+    },
+    {
+      "label": "Patch: Add Upstream File (Interactive)",
+      "type": "shell",
+      "command": "d=\"${fileDirname}\"; while [ \"$d\" != \"/\" ] && [[ \"$d\" != *-patch ]]; do d=$(dirname \"$d\"); done; [ ! -d \"$d\" ] && exit 1; REPO='${input:repoName}'; TAG='${input:kernelTag}'; VER=$(echo \"${TAG//-/.}\" | cut -d '.' -f1,2); SRC=\"${workspaceFolder}/../../sources/linux/${REPO}/git\"; FILES=$(git -C \"$SRC\" ls-tree -r --name-only \"tags/$TAG\" | fzf --multi --prompt=\"Select kernel file(s) [$TAG] > \" --height=40% --reverse); [ -z \"$FILES\" ] && exit 0; F1=\"$d/CHANGED_FILES/$REPO/files1\"; mkdir -p \"$d/CHANGED_FILES/$REPO/$VER\"; touch \"$F1\"; while IFS= read -r f; do grep -Fxq \"$f\" \"$F1\" || echo \"$f\" >> \"$F1\"; mkdir -p \"$d/CHANGED_FILES/$REPO/$VER/$(dirname \"$f\")\"; git -C \"$SRC\" show \"tags/$TAG:$f\" > \"$d/CHANGED_FILES/$REPO/$VER/$f\"; code \"$d/CHANGED_FILES/$REPO/$VER/$f\"; done <<< \"$FILES\"",
+      "presentation": {
+        "reveal": "always",
+        "focus": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

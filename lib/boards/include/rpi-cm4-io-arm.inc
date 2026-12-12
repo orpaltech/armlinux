@@ -1,8 +1,8 @@
+source "${LIBDIR}/boards/include/rpi.inc"
+
 #
 # RaspberryPi CM4 armhf configuration
 #
-source "${BASH_SOURCE%/*}/rpi.inc"
-
 BOARD_URL="https://www.raspberrypi.com/products/compute-module-4/"
 
 SOC_NAME="Broadcom BCM2711"

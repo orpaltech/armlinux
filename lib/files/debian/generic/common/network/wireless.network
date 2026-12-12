@@ -5,9 +5,12 @@ Name=wlan0
 DHCP=yes
 ## to use static IP uncomment these instead of DHCP
 # Address=192.168.1.160
-Gateway=192.168.100.1
-DNS=192.168.100.1
-DNS=
-Domains=
-NTP=
-NTP=
+# Gateway=192.168.100.1
+# DNS=192.168.100.1
+# DNS=
+# Domains=
+# NTP=
+# NTP=
+
+[DHCPv4]
+RouteMetric=200

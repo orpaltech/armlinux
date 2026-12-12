@@ -1,28 +1,28 @@
 GLIB_REPO_URL="https://gitlab.gnome.org/GNOME/glib.git"
-GLIB_VERSION=2.87.0
+GLIB_VERSION=2.90.1
 GLIB_BRANCH=main
 GLIB_TAG=${GLIB_VERSION}
 GLIB_SRC_DIR=${EXTRADIR}/glib
 GLIB_BUILD_DIR=${GLIB_SRC_DIR}/${BB_BUILD_OUT}
-GLIB_REBUILD=yes
+GLIB_REBUILD=y
+GLIB_FORCE_UPDATE=
 GLIB_LIBC=gnu
 
 
-glib_install()
-{
+glib_install() {
     local PKG_NAME=${1:-"glib"}
 
     # build GLib
-    local PKG_FORCE_CLEAN="${GLIB_REBUILD}"
-
-    update_src_pkg "GNOME/${PKG_NAME}" \
+    PKG_FORCE_CLEAN="${GLIB_REBUILD}" \
+    PKG_FORCE_UPDATE="${GLIB_FORCE_UPDATE}" \
+      update_src_pkg "GNOME/${PKG_NAME}" \
                     $GLIB_VERSION \
                     $GLIB_SRC_DIR \
                     $GLIB_REPO_URL \
                     $GLIB_BRANCH \
                     $GLIB_TAG
 
-    if [ "${GLIB_REBUILD}" = yes ] ; then
+    if is_true "${GLIB_REBUILD}" ; then
         rm -rf ${GLIB_BUILD_DIR}
     fi
 

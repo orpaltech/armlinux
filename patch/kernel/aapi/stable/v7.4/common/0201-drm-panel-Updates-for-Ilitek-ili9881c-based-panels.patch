@@ -1,0 +1,53 @@
+From d2bcf1e5ddd76d79927e53470e768531ec5e33f1 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Wed, 2 Dec 2026 23:01:30 +0300
+Subject: [PATCH] drm: panel: Updates for Ilitek ili9881c-based panels
+
+---
+ drivers/gpu/drm/panel/panel-ilitek-ili9881c.c | 9 +++------
+ 1 file changed, 3 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-ilitek-ili9881c.c b/drivers/gpu/drm/panel/panel-ilitek-ili9881c.c
+index 7bf38e9..1ea4190 100644
+--- a/drivers/gpu/drm/panel/panel-ilitek-ili9881c.c
++++ b/drivers/gpu/drm/panel/panel-ilitek-ili9881c.c
+@@ -2520,12 +2520,6 @@ static int ili9881c_get_modes(struct drm_panel *panel,
+ 	else
+ 		connector->display_info.subpixel_order = SubPixelHorizontalRGB;
+ 
+-	/*
+-	 * TODO: Remove once all drm drivers call
+-	 * drm_connector_set_orientation_from_panel()
+-	 */
+-	drm_connector_set_panel_orientation(connector, ctx->orientation);
+-
+ 	return 1;
+ }
+ 
+@@ -2627,6 +2621,7 @@ static const struct ili9881c_desc kd050hdfia020_desc = {
+ 	.mode = &kd050hdfia020_default_mode,
+ 	.mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_SYNC_PULSE |
+ 		      MIPI_DSI_MODE_LPM,
++	.lanes = 4,
+ };
+ 
+ static const struct ili9881c_desc tl050hdv35_desc = {
+@@ -2636,6 +2631,7 @@ static const struct ili9881c_desc tl050hdv35_desc = {
+ 	.mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_SYNC_PULSE |
+ 		      MIPI_DSI_MODE_LPM,
+ 	.default_address_mode = 0x03,
++	.lanes = 4,
+ };
+ 
+ static const struct ili9881c_desc w552946aaa_desc = {
+@@ -2662,6 +2658,7 @@ static const struct ili9881c_desc am8001280g_desc = {
+ 	.mode = &am8001280g_default_mode,
+ 	.mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_SYNC_PULSE |
+ 		      MIPI_DSI_CLOCK_NON_CONTINUOUS | MIPI_DSI_MODE_LPM,
++	.lanes = 4,
+ };
+ 
+ static const struct ili9881c_desc rpi_5inch_desc = {
+-- 
+2.53.0
+

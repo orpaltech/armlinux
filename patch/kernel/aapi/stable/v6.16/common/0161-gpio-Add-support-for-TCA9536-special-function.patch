@@ -1,0 +1,110 @@
+From caf790d8cc13edc11cf30c6b28aae8e1f4f3ad91 Mon Sep 17 00:00:00 2001
+From: Sergey Suloev <sergey.suloev@gmail.com>
+Date: Tue, 27 Oct 2026 14:11:54 +0300
+Subject: [PATCH] gpio: Add support for TCA9536 special function
+
+---
+ drivers/gpio/gpio-pca953x.c | 40 ++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 39 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpio/gpio-pca953x.c b/drivers/gpio/gpio-pca953x.c
+index e80a96f..121eefc 100644
+--- a/drivers/gpio/gpio-pca953x.c
++++ b/drivers/gpio/gpio-pca953x.c
+@@ -73,11 +73,15 @@
+ #define PCA_INT			BIT(8)
+ #define PCA_PCAL		BIT(9)
+ #define PCA_LATCH_INT		(PCA_PCAL | PCA_INT)
++#define PCA_TCA9536_SFR		BIT(10)
+ #define PCA953X_TYPE		BIT(12)
+ #define PCA957X_TYPE		BIT(13)
+ #define PCAL653X_TYPE		BIT(14)
+ #define PCA_TYPE_MASK		GENMASK(15, 12)
+ 
++#define TCA9536_SFR		0x50
++#define TCA9536_PULLUP_DISABLE	BIT(6)	/* 0x40 */
++
+ #define PCA_CHIP_TYPE(x)	((x) & PCA_TYPE_MASK)
+ 
+ static const struct i2c_device_id pca953x_id[] = {
+@@ -88,6 +92,9 @@ static const struct i2c_device_id pca953x_id[] = {
+ 	{ "pca9534", 8  | PCA953X_TYPE | PCA_INT, },
+ 	{ "pca9535", 16 | PCA953X_TYPE | PCA_INT, },
+ 	{ "pca9536", 4  | PCA953X_TYPE, },
++
++	{ "tca9536", 4  | PCA953X_TYPE | PCA_TCA9536_SFR, },
++
+ 	{ "pca9537", 4  | PCA953X_TYPE | PCA_INT, },
+ 	{ "pca9538", 8  | PCA953X_TYPE | PCA_INT, },
+ 	{ "pca9539", 16 | PCA953X_TYPE | PCA_INT, },
+@@ -358,6 +365,10 @@ static bool pca953x_readable_register(struct device *dev, unsigned int reg)
+ 	struct pca953x_chip *chip = dev_get_drvdata(dev);
+ 	u32 bank;
+ 
++	if ((chip->driver_data & PCA_TCA9536_SFR) && reg == TCA9536_SFR) {
++		return true;
++	}
++
+ 	if (PCA_CHIP_TYPE(chip->driver_data) == PCA957X_TYPE) {
+ 		bank = PCA957x_BANK_INPUT | PCA957x_BANK_OUTPUT |
+ 		       PCA957x_BANK_POLARITY | PCA957x_BANK_CONFIG |
+@@ -381,6 +392,10 @@ static bool pca953x_writeable_register(struct device *dev, unsigned int reg)
+ 	struct pca953x_chip *chip = dev_get_drvdata(dev);
+ 	u32 bank;
+ 
++	if ((chip->driver_data & PCA_TCA9536_SFR) && reg == TCA9536_SFR) {
++		return true;
++	}
++
+ 	if (PCA_CHIP_TYPE(chip->driver_data) == PCA957X_TYPE) {
+ 		bank = PCA957x_BANK_OUTPUT | PCA957x_BANK_POLARITY |
+ 			PCA957x_BANK_CONFIG | PCA957x_BANK_BUSHOLD;
+@@ -1013,7 +1028,27 @@ static int device_pca95xx_init(struct pca953x_chip *chip)
+ 	/* clear polarity inversion */
+ 	bitmap_zero(val, MAX_LINE);
+ 
+-	return pca953x_write_regs(chip, chip->regs->invert, val);
++	ret = pca953x_write_regs(chip, chip->regs->invert, val);
++	if (ret)
++		return ret;
++
++	if (chip->driver_data & PCA_TCA9536_SFR) {
++		struct device_node *np = chip->client->dev.of_node;
++
++		if (np && of_property_read_bool(np, "ti,disable-pullups")) {
++			ret = regmap_update_bits(chip->regmap, TCA9536_SFR,
++						TCA9536_PULLUP_DISABLE,
++						TCA9536_PULLUP_DISABLE);
++			if (ret) {
++				dev_err(&chip->client->dev,
++					"Failed to disable internal pull-ups: %d\n", ret);
++				return ret;
++			}
++			dev_info(&chip->client->dev,
++				"TCA9536 internal pull-ups globally disabled\n");
++		}
++	}
++	return 0;
+ }
+ 
+ static int device_pca957x_init(struct pca953x_chip *chip)
+@@ -1287,6 +1322,7 @@ static DEFINE_SIMPLE_DEV_PM_OPS(pca953x_pm_ops, pca953x_suspend, pca953x_resume)
+ #define OF_653X(__nrgpio, __int) ((void *)(__nrgpio | PCAL653X_TYPE | __int))
+ #define OF_953X(__nrgpio, __int) (void *)(__nrgpio | PCA953X_TYPE | __int)
+ #define OF_957X(__nrgpio, __int) (void *)(__nrgpio | PCA957X_TYPE | __int)
++#define OF_TCA9536(__nrgpio) (void *)(__nrgpio | PCA953X_TYPE | PCA_TCA9536_SFR)
+ 
+ static const struct of_device_id pca953x_dt_ids[] = {
+ 	{ .compatible = "nxp,pca6408", .data = OF_953X(8, PCA_INT), },
+@@ -1330,6 +1366,8 @@ static const struct of_device_id pca953x_dt_ids[] = {
+ 	{ .compatible = "ti,tca9538", .data = OF_953X( 8, PCA_INT), },
+ 	{ .compatible = "ti,tca9539", .data = OF_953X(16, PCA_INT), },
+ 
++	{ .compatible = "ti,tca9536",  .data = OF_TCA9536(4), },
++
+ 	{ .compatible = "onnn,cat9554", .data = OF_953X( 8, PCA_INT), },
+ 	{ .compatible = "onnn,pca9654", .data = OF_953X( 8, PCA_INT), },
+ 	{ .compatible = "onnn,pca9655", .data = OF_953X(16, PCA_INT), },
+-- 
+2.53.0
+

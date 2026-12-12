@@ -1,14 +1,13 @@
 FREETYPE_REPO_URL="https://gitlab.freedesktop.org/freetype/freetype.git"
-FREETYPE_VERSION=2-14-1
 FREETYPE_BRANCH=master
+FREETYPE_VERSION=2-15-0
 FREETYPE_TAG="VER-${FREETYPE_VERSION}"
 FREETYPE_SRC_DIR=${EXTRADIR}/freetype
 FREETYPE_BUILD_DIR=${FREETYPE_SRC_DIR}/${BB_BUILD_OUT}
 FREETYPE_REBUILD=yes
 
 
-freetype_install()
-{
+freetype_install() {
     local PKG_NAME=${1:-"freetype"}
 
     # build freetype
@@ -20,7 +19,7 @@ freetype_install()
                     $FREETYPE_BRANCH \
                     $FREETYPE_TAG
 
-    if [ "${FREETYPE_REBUILD}" = yes ] ; then
+    if is_true "${FREETYPE_REBUILD}" ; then
         rm -rf ${FREETYPE_BUILD_DIR}
     fi
 

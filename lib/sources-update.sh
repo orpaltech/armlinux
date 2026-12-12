@@ -13,265 +13,230 @@
 # as published by the Free Software Foundation; either version 2
 # of the License, or (at your option) any later version.
 #
-# Copyright (C) 2013-2025 ORPAL Technology, Inc.
+# Copyright (C) 2013-2026 ORPAL Technology, Inc.
 #
 ########################################################################
 
 
-update_bootloader()
-{
-    if [ "${BOOTLOADER}" = uboot ] ; then
-        UBOOT_SOURCE_DIR="${UBOOT_BASE_DIR}"
+cleanup_patches() {
+    local src_dir="${1}"
 
-	mkdir -p $UBOOT_BASE_DIR
+    # Fallback to current working directory if no path parameter was provided
+    if [ -z "${src_dir}" ]; then
+        src_dir="."
+    fi
 
-	local uboot_repo_url="${UBOOT_REPO_URL}"
+    # Fail gracefully if the specified folder path doesn't physically exist
+    if [ ! -d "${src_dir}" ]; then
+        echo "error: specified source directory '${src_dir}' not found!" >&2
+        return 1
+    fi
 
-	if [ -n "${GIT_MIRROR_ROOT}" ]; then
-		local mirror_repo_url="${GIT_MIRROR_ROOT}/uboot_${UBOOT_REPO_NAME}.git"
-		if git_repo_exists "${mirror_repo_url}"; then
-			uboot_repo_url=${mirror_repo_url}
-		fi
-	fi
+    echo "Reverting previous patches in '${src_dir}' ..."
 
-	[[ -n "${UBOOT_REPO_TAG}" ]] && branch_or_tag="tags/${UBOOT_REPO_TAG}" || branch_or_tag="${UBOOT_REPO_BRANCH}"
+    local git_cmd=${REALGIT}
 
-	if [ -d "${UBOOT_SOURCE_DIR}" ] && [ -d "${UBOOT_SOURCE_DIR}/.git" ] ; then
-		local old_url=$($REALGIT -C $UBOOT_SOURCE_DIR config --get remote.origin.url)
-		if [ "${old_url}" != "${uboot_repo_url}" ] ; then
-			echo "U-Boot repository has changed, clean up working dir ?"
-			pause
-			rm -rf $UBOOT_SOURCE_DIR
-		fi
-	fi
-	if [ -d "${UBOOT_SOURCE_DIR}" ] && [ -d "${UBOOT_SOURCE_DIR}/.git" ] ; then
-		display_alert "Updating U-Boot from" "${UBOOT_REPO_NAME} | ${uboot_repo_url} | ${branch_or_tag}" "info"
+    # Identify all tracked files that contain code modifications INSIDE the target path context [1]
+    local modified_files=$(${git_cmd} -C "${src_dir}" diff --name-only)
 
-		sudo chown -R ${CURRENT_USER}:${CURRENT_USER} $UBOOT_SOURCE_DIR
+    if [ -n "${modified_files}" ]; then
+        # Revert only the modified files using the same target directory context boundary [1]
+        echo "${modified_files}" | xargs ${git_cmd} -C "${src_dir}" checkout --
+    fi
 
-                # update sources
-		$GIT -C $UBOOT_SOURCE_DIR fetch origin --tags --depth=1
-		[ $? -eq 0 ] || exit $?;
+    # Safely delete ONLY untracked files sitting inside the source repository
+    # using -d (directories) and -f (force).
+    # This wipes out leftover patch creations but leaves output binaries completely pristine
+    ${git_cmd} -C "${src_dir}" clean -fd
+    echo "[+] Done. Tracked and untracked source mutations in '${src_dir}' cleared."
 
-		$GIT -C $UBOOT_SOURCE_DIR reset --hard
-		if [[ $CLEAN =~ (^|,)"uboot"(,|$) ]] ; then
-			$GIT -C $UBOOT_SOURCE_DIR clean -fdx
-		else
-			$GIT -C $UBOOT_SOURCE_DIR clean -fd
-		fi
+    return 0
+}
 
-                echo "Checking out branch: ${UBOOT_REPO_BRANCH}"
-		$GIT -C $UBOOT_SOURCE_DIR checkout -B $UBOOT_REPO_BRANCH origin/$UBOOT_REPO_BRANCH
-		$GIT -C $UBOOT_SOURCE_DIR pull
+get_highest_point_release() {
+    local repo_url="${1}"
+    local baseline_tag="${2}"
+    local git_cmd=${GIT}
 
-		rm -f "${UBOOT_SOURCE_DIR}/*.bin"
-        else
-		display_alert "Cloning U-Boot from" "${UBOOT_REPO_NAME} | ${uboot_repo_url} | ${branch_or_tag}" "info"
+    # If baseline tag string is empty, exit early
+    if [ -z "${baseline_tag}" ]; then
+        echo "${baseline_tag}"
+        return 0
+    fi
 
-		[[ -d $UBOOT_SOURCE_DIR ]] && rm -rf $UBOOT_SOURCE_DIR
+    # Cleanly strip a leading 'v' prefix if it exists to safely extract numbers
+    local raw_tag="${baseline_tag#v}"
 
-		$GIT clone ${uboot_repo_url} -b $UBOOT_REPO_BRANCH --depth=1 $UBOOT_SOURCE_DIR
-		[ $? -eq 0 ] || exit $?;
+    # Extract the exact Major.Minor boundary signature (e.g., "7.0" from "7.0.10")
+    local branch_series=$(echo "${raw_tag}" | cut -d'.' -f1,2)
 
-		$GIT -C $UBOOT_SOURCE_DIR fetch origin --tags --depth=1
-		[ $? -eq 0 ] || exit $?;
+    # Query the remote server tag text references instantly over the wire
+    # This filters out release candidates (-rc) and strictly locks onto your branch series prefix
+    local remote_tags=$(${git_cmd} ls-remote --tags "${repo_url}" 2>/dev/null | awk -F'refs/tags/' '{print $2}' | grep -v '\^{}' | tr -d '\r' | grep -v '\-rc' | grep "^v\?${branch_series}\." | sort -V)
+
+    # Loop and run ver_compare to isolate the absolute highest available point release
+    local highest_tag="${baseline_tag}"
+    local tag_to_check
+    for tag_to_check in ${remote_tags}; do
+        ver_compare "${tag_to_check}" "${highest_tag}"
+        if [ $? -eq 1 ]; then
+            highest_tag="${tag_to_check}"
+        fi
+    done
+
+    # Output only the final resolved tag string back to the calling assignment block
+    echo "${highest_tag}"
+    return 0
+}
+
+update_bootloader() {
+    local uboot_source_dir="${UBOOT_BASE_DIR}"
+    local rc=0
+
+    if [ "${BOOTLOADER}" = "uboot" ] ; then
+        mkdir -p "${UBOOT_BASE_DIR}"
+
+	local force_update=n
+        local force_clean=n
+        if [[ $CLEAN =~ (^|,)"uboot"(,|$) ]] ; then
+	    force_clean=y
         fi
 
-        if [ -n "${UBOOT_REPO_TAG}" ] ; then
-		echo "Checking out u-boot tag: tags/${UBOOT_REPO_TAG}"
-		$GIT -C $UBOOT_SOURCE_DIR checkout tags/$UBOOT_REPO_TAG
-		[ $? -eq 0 ] || exit $?;
+	local target_tag="${UBOOT_REPO_TAG}"
+
+	PKG_FORCE_UPDATE=${force_update} \
+	PKG_FORCE_CLEAN=${force_clean} \
+	PKG_FETCH_DEPTH=1 \
+        update_src_pkg \
+            "uboot_${UBOOT_REPO_NAME}" \
+            "${target_tag:-$UBOOT_REPO_BRANCH}" \
+            "${uboot_source_dir}" \
+            "${UBOOT_REPO_URL}" \
+            "${UBOOT_REPO_BRANCH}" \
+            "${target_tag}"
+
+        rc=$?
+        [ ${rc} -eq 0 ] || return ${rc}
+
+	if is_false "${force_update}" && is_false "${force_clean}"; then
+	    cleanup_patches "${uboot_source_dir}"
 	fi
 
-	echo "Done."
+        # Handle post-checkout cleanup rules safely
+        rm -f "${uboot_source_dir}"/*.bin
+        echo "[+] U-Boot update: Done."
     fi
+
+    UBOOT_SOURCE_DIR="${uboot_source_dir}"
+
+    return 0
 }
 
 #-----------------------------------------------------------------------
 
-update_kernel()
-{
-    KERNEL_BASE_DIR="${KERNEL_ROOT_DIR}/${KERNEL_REPO_NAME}"
-    mkdir -p ${KERNEL_BASE_DIR}
+update_kernel() {
+    local kernel_base_dir="${KERNEL_ROOT_DIR}/${KERNEL_REPO_NAME}"
+    local kernel_source_dir=""
+    local rc=0
 
+    mkdir -p "${kernel_base_dir}"
+
+    # Pathway A: Handle raw alternative compression tarball deployments
     if is_true "${KERNEL_USE_ALT}"; then
-	display_alert "Extracting kernel from" "${KERNEL_REPO_NAME} | ${KERNEL_ALT_URL}" "info"
+        kernel_source_dir="${kernel_base_dir}/alt"
+        display_alert "Extracting kernel from" "${KERNEL_REPO_NAME} | ${KERNEL_ALT_URL}" "info"
 
-	KERNEL_SOURCE_DIR=${KERNEL_BASE_DIR}/alt
+	mkdir -p "${kernel_source_dir}"
+	sudo rm -rf "${kernel_source_dir:?}"/*
 
-	if is_false "${KERNEL_UPDATE_DISABLE}"; then
+	local tar_name=$(basename "${KERNEL_ALT_URL}")
+	local tar_path="${kernel_base_dir}/${tar_name}"
 
-	    mkdir -p ${KERNEL_SOURCE_DIR}
-	    sudo rm -rf ${KERNEL_SOURCE_DIR}/*
-
-	    local tar_name=$(basename "${KERNEL_ALT_URL}")
-	    local tar_path="${KERNEL_BASE_DIR}/${tar_name}"
-	    if [ ! -f ${tar_path} ] ; then
-		wget -O ${tar_path} ${KERNEL_ALT_URL}
-		[ $? -eq 0 ] || exit $?
-	    fi
-	    tar -xvf ${tar_path} --strip-components=1 -C ${KERNEL_SOURCE_DIR}
-	    # rm -f ${tar_path}
-
+	if [ ! -f "${tar_path}" ] ; then
+	    wget -O "${tar_path}" "${KERNEL_ALT_URL}" || return 1
 	fi
+
+	tar -xvf "${tar_path}" --strip-components=1 -C "${kernel_source_dir}" || return 1
+
+    # Pathway B: Handle standard Git source workflows
     else
+	kernel_source_dir="${kernel_base_dir}/git"
 
-	KERNEL_SOURCE_DIR=${KERNEL_BASE_DIR}/git
-
-	if is_false "${KERNEL_UPDATE_DISABLE}"; then
-
-	    local kernel_repo_url="${KERNEL_REPO_URL}"
-
-	    if [ -n "${GIT_MIRROR_ROOT}" ]; then
-		local mirror_repo_url="${GIT_MIRROR_ROOT}/kernel_${KERNEL_REPO_NAME}.git"
-		if git_repo_exists "${mirror_repo_url}"; then
-			kernel_repo_url=${mirror_repo_url}
-		fi
-	    fi
-
-	    [[ -n "${KERNEL_REPO_TAG}" ]] && branch_or_tag="tags/${KERNEL_REPO_TAG}" || branch_or_tag="${KERNEL_REPO_BRANCH}"
-
-	    if [ -d "${KERNEL_SOURCE_DIR}" ] && [ -d "${KERNEL_SOURCE_DIR}/.git" ] ; then
-                local old_url=$($REALGIT -C $KERNEL_SOURCE_DIR config --get remote.origin.url)
-                if [ "${old_url}" != "${kernel_repo_url}" ] ; then
-			echo "Kernel repository has changed, clean up working dir ?"
-			pause
-                        rm -rf ${KERNEL_SOURCE_DIR}
-                fi
-	    fi
-
-	    if [ -d "${KERNEL_SOURCE_DIR}" ] && [ -d "${KERNEL_SOURCE_DIR}/.git" ] ; then
-		display_alert "Updating kernel from" "${KERNEL_REPO_NAME} | ${kernel_repo_url} | ${branch_or_tag}" "info"
-
-		sudo chown -R ${CURRENT_USER}:${CURRENT_USER} $KERNEL_SOURCE_DIR
-
-		# update sources
-		$GIT -C ${KERNEL_SOURCE_DIR} fetch origin --tags
-		[ $? -eq 0 ] || exit $?;
-
-		$GIT -C ${KERNEL_SOURCE_DIR} reset --hard
-		if [[ ${CLEAN} =~ (^|,)"kernel"(,|$) ]] ; then
-			$GIT -C ${KERNEL_SOURCE_DIR} clean -fdx
-		else
-			$GIT -C ${KERNEL_SOURCE_DIR} clean -fd
-		fi
-
-		echo "Checking out branch: ${KERNEL_REPO_BRANCH}"
-		$GIT -C ${KERNEL_SOURCE_DIR} checkout -B ${KERNEL_REPO_BRANCH} origin/${KERNEL_REPO_BRANCH}
-		$GIT -C ${KERNEL_SOURCE_DIR} pull
-
-	    else
-		display_alert "Cloning kernel from" "${KERNEL_REPO_NAME} | ${kernel_repo_url} | ${branch_or_tag}" "info"
-
-		[[ -d ${KERNEL_SOURCE_DIR} ]] && rm -rf ${KERNEL_SOURCE_DIR}
-
-		$GIT clone ${kernel_repo_url} -b ${KERNEL_REPO_BRANCH} ${KERNEL_SOURCE_DIR}
-		[ $? -eq 0 ] || exit $?;
-
-		$GIT -C ${KERNEL_SOURCE_DIR} fetch origin --tags
-		[ $? -eq 0 ] || exit $?;
-
-	    fi
-
-	    if [ -n "${KERNEL_REPO_COMMIT}" ] ; then
-		echo "Checking out kernel commit: ${KERNEL_REPO_COMMIT}"
-	    elif [ -n "${KERNEL_REPO_TAG}" ] ; then
-		echo "Checking out kernel tag: tags/${KERNEL_REPO_TAG}"
-		KERNEL_REPO_COMMIT="tags/${KERNEL_REPO_TAG}"
-	    fi
-
-	    if [ -n "${KERNEL_REPO_COMMIT}" ] ; then
-		$GIT -C ${KERNEL_SOURCE_DIR} checkout ${KERNEL_REPO_COMMIT}
-		[ $? -eq 0 ] || exit $?;
-	    fi
-
+	local force_update=n
+	local force_clean=n
+	if [[ ${CLEAN} =~ (^|,)"kernel"(,|$) ]] ; then
+	    force_clean=y
 	fi
 
-#  echo "=================================================================================="
-#  read -p "Before Kernel fix. Press any key to continue or Ctrl+C to exit... " -n1 -s
-#  echo ""
-###########################################
-	# Revert the sun4i mixer initialization refactor (most likely culprit)
-#	$GIT -C ${KERNEL_SOURCE_DIR} revert --no-edit 54bd08e15b74 9e623068f177 5b9cfdbfc328 5419143dd071 ef54f1dc246b a28175894415 81cf7c68794c
-#	$GIT -C ${KERNEL_SOURCE_DIR} revert --no-edit f6ee26f58870..c9b1150a68d9
-##########################################
-#  echo "=================================================================================="
-#  read -p "After Kernel fix. Press any key to continue or Ctrl+C to exit... " -n1 -s
-#  echo ""
+        # Handle dynamic shallow mapping parameters safely
+        local fetch_depth=""
+        local target_tag="${KERNEL_REPO_TAG}"
+        local target_branch="${KERNEL_REPO_BRANCH}"
 
+	# Dynamically check for a newer stable kernel point release
+	if [ -n "${target_tag}" ] && is_true "${KERNEL_WARN_NEWER_TAG}"; then
+		echo "Checking for newer Kernel point releases..."
+		local highest_tag=$(get_highest_point_release "${KERNEL_REPO_URL}" "${target_tag}")
+		if [ "${highest_tag}" != "${target_tag}" ]; then
+		    display_alert "Upgrade" "Next Kernel version: ${highest_tag} > ${target_tag}" "warn"
+
+		    local timeout=15
+		    # Let the developer decide whether to stop or continue
+		    echo -n -e "\e[1;33m>>> Newer point release discovered. Continue building with baseline ${target_tag}? [Y/n] (Auto-continuing in ${timeout}s...): \e[0m"
+
+		    local user_choice
+		    # Read a single character with a safe 10-second automation timeout threshold
+		    read -t $timeout -n 1 -r user_choice
+		    echo "" # Print a clean newline after the keystroke input
+
+		    # The ,, syntax converts the character response to lowercase instantly
+		    if [[ "${user_choice,,}" == "n" ]]; then
+		        display_alert "Abort" "Build halted manually by user to update configuration." "err"
+		        return 1
+		    fi
+		fi
+	fi
+
+	if [ -n "${KERNEL_REPO_COMMIT}" ] ; then
+                # HASH: We must track full history to find the isolated commit hash
+		target_tag="";
+		fetch_depth=""
+	else
+                # TAG OR BRANCH: Enforce shallow clone (depth 1) for rapid speeds
+		fetch_depth="1"
+	fi
+
+	[[ -d "${kernel_source_dir}" ]] && sudo chown -R "${CURRENT_USER}:$(id -gn "${CURRENT_USER}")" "${kernel_source_dir}/"
+
+	PKG_FORCE_UPDATE=${force_update} \
+	PKG_FORCE_CLEAN=${force_clean} \
+	PKG_FETCH_DEPTH=${fetch_depth} \
+	    update_src_pkg \
+                "kernel_${KERNEL_REPO_NAME}" \
+                "${KERNEL_REPO_COMMIT:-${target_tag:-$KERNEL_REPO_BRANCH}}" \
+                "${kernel_source_dir}" \
+                "${KERNEL_REPO_URL}" \
+                "${target_branch}" \
+                "${target_tag}"
+
+        rc=$?
+        [ ${rc} -eq 0 ] || return ${rc}
+
+        # Handle post-checkout commit pinning if a raw hash was requested
+        if [ -n "${KERNEL_REPO_COMMIT}" ] ; then
+                echo "[+] Pinning kernel to explicit commit: ${KERNEL_REPO_COMMIT}"
+                ${GIT} -C "${kernel_source_dir}" checkout "${KERNEL_REPO_COMMIT}" || return 1
+        fi
+
+	# Run patch cleanup AFTER the repository is completely locked onto
+        # its final target commit state
+	if is_false "${force_update}" && is_false "${force_clean}"; then
+	    cleanup_patches "${kernel_source_dir}"
+	fi
     fi
 
-    echo "Done."
-}
+    KERNEL_SOURCE_DIR="${kernel_source_dir}"
 
-fw_update()
-{
-	fw_name=$1
-	fw_url=$2
-	fw_branch=$3
-	fw_force=$4
-	fw_src_dir="${FIRMWARE_BASE_DIR}/${fw_name}"
-
-	mkdir -p ${FIRMWARE_BASE_DIR}
-
-	if [ -d "${fw_src_dir}" ] && [ "${fw_force}" = yes ] ; then
-		rm -rf ${fw_src_dir}
-	fi
-
-	if [ -n "${GIT_MIRROR_ROOT}" ]; then
-		local mirror_repo_url="${GIT_MIRROR_ROOT}/fw_${fw_name}.git"
-		if git_repo_exists "${mirror_repo_url}"; then
-			fw_url=${mirror_repo_url}
-                fi
-	fi
-
-	if [ ! -z "${fw_url}" ] ; then
-
-		if [ -d "${fw_src_dir}" ] && [ -d "${fw_src_dir}/.git" ] ; then
-			local old_url=$($REALGIT -C ${fw_src_dir} config --get remote.origin.url)
-			if [ "${old_url}" != "${fw_url}" ] ; then
-                                echo "Firmware repository has changed, clean up working dir ?"
-                                pause
-                                rm -rf ${fw_src_dir}
-			fi
-		fi
-
-		if [ -d "${fw_src_dir}" ] && [ -d "${fw_src_dir}/.git" ] ; then
-			# see if branch has changed
-			cur_branch=$($GIT -C ${fw_src_dir} symbolic-ref --short -q HEAD)
-			[[ "${cur_branch}" != "${fw_branch}" ]] && rm -rf ${fw_src_dir}
-		fi
-
-                if [ -d "${fw_src_dir}" ] && [ -d "${fw_src_dir}/.git" ] ; then
-                        display_alert "Updating Firmware from" "${fw_url} | ${fw_branch}" "info"
-
-                        sudo chown -R ${CURRENT_USER}:${CURRENT_USER} ${fw_src_dir}
-
-                         # update sources
-			$GIT -C ${fw_src_dir} fetch origin --depth=1
-                        [ $? -eq 0 ] || exit $?;
-
-			$GIT -C ${fw_src_dir} reset --hard
-
-                        if [[ $CLEAN =~ (^|,)"firmware"(,|$) ]] ; then
-				$GIT -C ${fw_src_dir} clean -fdx
-                        else
-				$GIT -C ${fw_src_dir} clean -fd
-                        fi
-
-                        echo "Checking out branch: ${fw_branch}"
-			$GIT -C ${fw_src_dir} checkout -B ${fw_branch} origin/${fw_branch}
-			$GIT -C ${fw_src_dir} pull
-
-                else
-                        display_alert "Cloning Firmware from" "${fw_url} | ${fw_branch}" "info"
-
-                        [[ -d ${fw_src_dir} ]] && rm -rf ${fw_src_dir}
-
-			$GIT clone ${fw_url} -b ${fw_branch} --depth=1 ${fw_src_dir}
-                        [ $? -eq 0 ] || exit $?;
-                fi
-
-                echo "Done."
-        fi
+    echo "[+] Kernel update: Done."
+    return 0
 }

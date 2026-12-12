@@ -1,5 +1,5 @@
 #
-# Setup Kernel (RPi 2/3/4 script)
+# Setup Kernel (RaspberryPi script)
 #
 
 # Fail early: Is firmware ready?
@@ -34,3 +34,5 @@ echo "${CMDLINE}" > "${BOOT_DIR}/cmdline.txt"
 
 # Install firmware config file
 install_readonly "${FILES_DIR}/boot/config.txt" "${BOOT_DIR}/config.txt"
+
+echo "[+] Done."

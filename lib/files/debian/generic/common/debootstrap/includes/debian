@@ -16,6 +16,7 @@ bash-completion
 wpasupplicant
 wireless-regdb
 wireless-tools
+firmware-brcm80211
 iw
 zstd
 locales
